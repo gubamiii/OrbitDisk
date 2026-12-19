@@ -8,5 +8,5 @@ xcrun clang++ -O3 -std=c++17 tests/Views.cpp Engine.cpp Search.cpp Interface.cpp
 "$temp/views"
 xcrun clang++ -O3 -std=c++17 -fobjc-arc tests/EngineTests.cpp Scan.cpp Engine.cpp Search.cpp \
     CocoaPaint.mm Interface.cpp Graphics.cpp Layout.cpp Darwin.cpp -framework AppKit \
-    -framework Foundation -framework CoreGraphics -framework CoreFoundation -o "$temp/engine"
+    -framework Foundation -framework CoreGraphics -framework CoreFoundation -framework QuartzCore -o "$temp/engine"
 "$temp/engine"

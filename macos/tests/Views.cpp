@@ -30,7 +30,7 @@ struct Host : Platform {
 // the Cocoa renderer and permits offline visual regression on another OS.
 struct Capture final : Paint {
     FILE* out=nullptr;
-    unsigned depth=0,labels=0;
+    unsigned depth=0,labels=0,pointers=0;
     std::vector<Text> strings;
     void open(const Text& path) {
         out=std::fopen(path.c_str(),"wb");
@@ -61,6 +61,7 @@ struct Capture final : Paint {
         if (out) std::fwrite(pts,sizeof(Point),n,out);
     }
     void arc(Point a,double r,double start,double span,Color c,double w) override {
+        if (w==2.4 && c==accent) ++pointers;
         cmd('A',{a.x,a.y,r,start,span,double(c),w});
     }
     void circle(Point a,double r,Color c,double w) override { cmd('O',{a.x,a.y,r,double(c),w}); }
@@ -79,7 +80,6 @@ struct Capture final : Paint {
     void restore() override { assert(depth); --depth; cmd('E'); }
     void clip(Rect r) override { cmd('C',{r.x,r.y,r.w,r.h}); }
     void clipWedge(Point c,double r,double start,double span) override { cmd('D',{c.x,c.y,r,start,span}); }
-    void rotate(Point c,double a) override { cmd('U',{c.x,c.y,a}); }
     void alpha(double x) override { assert(x>=0 && x<=1); cmd('B',{x}); }
     double front=0;
     void reveal(Point,double inner,double outer,double opacity) override {
@@ -143,8 +143,24 @@ int main(int argc,char** argv) {
         assert(motion.animating() && motion.nextTick()>0);
         motion.draw(screen,1150,754);
         assert(screen.front>0);
+        // Verify a complete breath at 120 Hz, including the seam between
+        // cycles. All radii are fractions of the stationary outer dial.
+        auto start=ScanWave::at(0);
+        auto full=ScanWave::at(ScanWave::period/2);
+        assert(start.edge*start.scale<.64 && full.edge*full.scale*ScanWave::softStart>.9);
+        auto past=start;
+        for (int i=1;i<=696;++i) {
+            double elapsed=i/120.;
+            auto wave=ScanWave::at(elapsed);
+            assert((i<=348?wave.edge>=past.edge:wave.edge<=past.edge));
+            assert(std::abs(wave.edge-past.edge)<.003 && wave.scale>.96 && wave.scale<=1);
+            assert(std::abs(ScanWave::at(elapsed+ScanWave::period).edge-wave.edge)<1e-10);
+            past=wave;
+        }
+        assert(std::abs(past.edge-start.edge)<1e-10);
+        motion.intro=0;
         motion.page=Page::Scanning;
-        motion.scanFrom=motion.meter();
+        screen.pointers=0;
         motion.scanning=std::make_shared<Job<std::shared_ptr<Tree>>>();
         double previous=0;
         for (double t:{.01,.22,.46,.72,.95}) {
@@ -153,7 +169,12 @@ int main(int argc,char** argv) {
             assert(screen.front>previous && screen.depth==0);
             previous=screen.front;
         }
-        // Complete while the wave is still at the inner edge.
+        assert(screen.pointers==0);
+        motion.scanComposited=true;
+        motion.scanPaintAt=now()+10;
+        assert(!motion.tick() && motion.animating());
+        // Complete while the wave is still at the inner edge and the
+        // next text refresh is not due yet.
         motion.scanOrigin=now();
         motion.scanning->result=example();
         motion.scanning->done=true;
@@ -173,7 +194,7 @@ int main(int argc,char** argv) {
         motion.page=Page::Home;
         motion.draw(screen,1150,754);
         assert(!screen.front);
-        puts("PASS  outward wave, immediate map, reduced motion and idle redraw");
+        puts("PASS  breathing cycle, no pointer, immediate map, reduced motion and idle redraw");
     }
     Interface ui(host);
     ui.reduceMotion=true;

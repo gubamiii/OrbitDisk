@@ -156,6 +156,7 @@ void traversal() {
         assert(root->logical==405000004193LL && root->allocated==6656);
         assert(tree.errors==2 && tree.problems.size()==2 && tree.skipped==3);
         assert(tree.locate("A/nested")->logical==405000000023LL);
+        assert(tree.locate("A/nested")->prepared && !tree.locate("β")->prepared);
         assert(tree.locate("A/gone")->name()=="A");
         assert(tree.locate("β")->repeated==1 && tree.locate("A")->repeated==0);
         assert(tree.full(tree.locate("A/nested"))=="/tmp/fixture/A/nested");
@@ -258,6 +259,27 @@ void ordering() {
 }
 void stress() {
     Generated source;
+    // Both sides of the leaf sort threshold must produce the same totals
+    // and both display orders without a second pass over prepared files.
+    for (int count:{4095,4096}) {
+        Generated leaf;
+        leaf.flat=true;
+        leaf.dirs=1;
+        leaf.files=count;
+        Tree t("/test","test",1,1);
+        Progress p;
+        ScanPool(t,p,leaf).run();
+        auto d=t.root;
+        assert(d->prepared==(count<4096) && d->files==Bytes(count));
+        for (bool disk:{false,true}) {
+            const auto& order=d->order(disk);
+            assert(order.size()==size_t(count));
+            assert(std::is_sorted(order.begin(),order.end(),Bigger{disk}));
+            Bytes total=0;
+            for (auto e:order) total=sum(total,e->size(disk));
+            assert(d->size(disk)==total);
+        }
+    }
     for (bool flat:{false,true}) {
         Tree t("/test","test",1,6);
         Progress p;

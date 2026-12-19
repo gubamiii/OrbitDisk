@@ -4,6 +4,7 @@
 #else
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <QuartzCore/QuartzCore.h>
 #endif
 #include "Interface.hpp"
 
@@ -34,6 +35,14 @@ struct Layers {
         ~Layer() { reset(); }
     };
     struct Format { uint64_t key=0; NSDictionary* __strong attributes=nil; };
+#ifndef ORBIT_CROSS_MAC
+    CALayer* wave=nil;
+    double origin=0,hz=0;
+    void removeWave() {
+        [wave removeFromSuperlayer];
+        wave=nil;
+    }
+#endif
     std::array<Layer,4> images;
     std::array<Format,256> styles;
     CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();

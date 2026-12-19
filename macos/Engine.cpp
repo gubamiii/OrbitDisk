@@ -257,6 +257,7 @@ struct DirectorySort {
         }
     }
     void run(Folder* d) {
+        if (d->prepared) return;
         auto& v=d->children;
         if (v.size()<2) return;
         auto sorted=[&](bool disk) {
@@ -271,6 +272,18 @@ struct DirectorySort {
         }
     }
 };
+}
+
+// A worker can finalize a leaf while its entries are still in cache. It
+// must not do so if a hard link may change the sizes after deduplication.
+void Folder::prepareLeaf(const Stop& stop) {
+    for (auto e:children) {
+        logical=sum(logical,e->logical);
+        allocated=sum(allocated,e->allocated);
+    }
+    files=children.size();
+    DirectorySort{stop,{}}.run(this);
+    prepared=true;
 }
 
 void Tree::finish(const Stop& stop) {
@@ -296,6 +309,7 @@ void Tree::finish(const Stop& stop) {
     }
     // A compact preorder range per directory lets recursive queries visit
     // contiguous spans in parallel without indexing every filename twice.
+    size_t pending=0;
     std::vector<Folder*> stack{root};
     while (!stack.empty()) {
         check(stop);
@@ -304,6 +318,8 @@ void Tree::finish(const Stop& stop) {
         if (dirs.size()>=UINT32_MAX-1) throw std::length_error("Слишком много папок.");
         d->first=uint32_t(dirs.size());
         dirs.push_back(d);
+        if (d->prepared) continue;
+        pending+=d->children.size();
         for (auto e:d->children) {
             if (!(++iter & 2047)) check(stop);
             if (auto child=e->folder()) { stack.push_back(child); continue; }
@@ -328,7 +344,7 @@ void Tree::finish(const Stop& stop) {
             p->allocated=sum(p->allocated,d->allocated);
         }
     }
-    const unsigned workers=root->files+root->folders>=50000 && dirs.size()>=16
+    const unsigned workers=pending>=50000 && dirs.size()>=16
         ? unsigned(std::min<size_t>({shards.size(),dirs.size()/8,6})) : 1;
     if (workers==1) {
         DirectorySort sorter{stop,{}};

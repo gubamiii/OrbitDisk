@@ -81,6 +81,8 @@ struct Folder : Entry {
     Bytes files=0, folders=0, repeated=0;
     uint32_t excluded=0, first=0, end=0;
     int error=0;
+    bool prepared=false;
+    void prepareLeaf(const Stop&);
     const std::vector<Entry*>& order(bool disk) const {
         return !disk && !alternate.empty() ? alternate : children;
     }

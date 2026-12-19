@@ -91,7 +91,9 @@ void ScanPool::runOne(Folder* d,unsigned index,Scratch& scratch) {
     auto& relative=scratch.path;
     d->relative(relative);
     progress.update(relative.empty()?View(tree.path):View(relative));
-    Visitor sink(*this,*tree.shards[index],d);
+    auto& shard=*tree.shards[index];
+    const auto links=shard.links.size();
+    Visitor sink(*this,shard,d);
     int err=reader.read(*d,relative,sink,scratch);
     if (err) {
         d->error=err;
@@ -102,6 +104,8 @@ void ScanPool::runOne(Folder* d,unsigned index,Scratch& scratch) {
                 "Не удалось прочитать папку. Проверьте, что диск подключён.");
     }
     sink.flush();
+    if (sink.children.empty() && links==shard.links.size() && d->children.size()<4096)
+        d->prepareLeaf(progress.stopped);
     progress.folders.fetch_add(1,std::memory_order_relaxed);
     if (!sink.children.empty()) {
         // Queue only complete directory batches. No worker holds the scheduler

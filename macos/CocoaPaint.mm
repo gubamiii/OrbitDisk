@@ -15,7 +15,7 @@ class Quartz final : public Paint {
     Layers& cache;
     CGContextRef ctx,canvas;
     double scale;
-    bool resizing;
+    bool resizing,presentLayer=true;
     Layers::Layer* pending=nullptr;
     Rect destination;
     void brush(Color c,double a=1) {
@@ -68,11 +68,6 @@ public:
     void clip(Rect r) override { CGContextClipToRect(ctx,rect(r)); }
     void clipWedge(Point c,double r,double start,double span) override {
         ring(c,0,r,start,span); CGContextClip(ctx);
-    }
-    void rotate(Point c,double a) override {
-        CGContextTranslateCTM(ctx,c.x,c.y);
-        CGContextRotateCTM(ctx,a);
-        CGContextTranslateCTM(ctx,-c.x,-c.y);
     }
     void fill(Rect r,Color color,double rad,double opacity) override {
         brush(color,opacity);
@@ -189,11 +184,11 @@ public:
         box.h=std::ceil(textSize.height)+2;
         [value drawInRect:rect(box) withAttributes:entry.attributes];
     }
-    bool beginLayer(unsigned index,uint64_t key,Rect box) override {
+    bool beginLayer(unsigned index,uint64_t key,Rect box,bool present) override {
         auto& data=cache.images[index];
         if (data.image && data.key==key &&
             (resizing || (data.scale==scale && data.w==box.w && data.h==box.h))) {
-            drawImage(data.image,box);
+            if (present) drawImage(data.image,box);
             return false;
         }
         data.reset();
@@ -202,7 +197,7 @@ public:
         auto bitmap=CGBitmapContextCreate(nullptr,w,h,8,w*4,cache.space,
                         uint32_t(kCGImageAlphaPremultipliedLast)|uint32_t(kCGBitmapByteOrder32Big));
         if (!bitmap) return true;
-        pending=&data; destination=box;
+        pending=&data; destination=box; presentLayer=present;
         data.w=box.w; data.h=box.h; data.scale=scale; data.key=key;
         ctx=bitmap;
         CGContextClearRect(ctx,NSMakeRect(0,0,w,h));
@@ -215,10 +210,79 @@ public:
         if (!pending) return;
         pending->image=CGBitmapContextCreateImage(ctx);
         CGContextRelease(ctx); ctx=canvas;
-        if (pending->image) drawImage(pending->image,destination);
+        if (pending->image && presentLayer) drawImage(pending->image,destination);
         pending=nullptr;
     }
 };
+#ifndef ORBIT_CROSS_MAC
+// A single texture and a feathered mask are committed once per scan.
+// Interpolation then happens independently of the NSView text updates.
+void installWave(Interface& ui,Layers& cache,NSView* view) {
+    auto image=cache.images[1].image;
+    if (!image) { cache.removeWave(); ui.scanComposited=false; return; }
+    float hz=60;
+    if (@available(macOS 12.0,*)) {
+        const float rate=view.window.screen.maximumFramesPerSecond;
+        if (rate>0) hz=rate;
+    }
+    const double r=ui.radius;
+    const auto position=CGPointMake(ui.center.x,view.layer.geometryFlipped?
+        ui.center.y:view.bounds.size.height-ui.center.y);
+    const auto bounds=CGRectMake(0,0,2*r+4,2*r+4);
+    if (cache.wave && cache.wave.superlayer==view.layer &&
+        cache.origin==ui.scanOrigin && cache.hz==hz &&
+        cache.wave.contents==(__bridge id)image &&
+        CGRectEqualToRect(cache.wave.bounds,bounds) &&
+        CGPointEqualToPoint(cache.wave.position,position)) return;
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    cache.removeWave();
+    CALayer* ring=[CALayer layer];
+    ring.bounds=bounds;
+    ring.position=position;
+    ring.contents=(__bridge id)image;
+    ring.contentsScale=CGImageGetWidth(image)/bounds.size.width;
+    ring.minificationFilter=kCAFilterTrilinear;
+    CAGradientLayer* mask=[CAGradientLayer layer];
+    mask.bounds=CGRectMake(0,0,r*2,r*2);
+    mask.position=CGPointMake(r+2,r+2);
+    mask.type=kCAGradientLayerRadial;
+    mask.startPoint=CGPointMake(.5,.5);
+    mask.endPoint=CGPointMake(1,1);
+    auto colors=[NSMutableArray array];
+    auto stops=[NSMutableArray array];
+    for (int i=0;i<=12;++i) {
+        double x=i/12.;
+        [colors addObject:(__bridge id)[NSColor colorWithWhite:1 alpha:1-x*x*(3-2*x)].CGColor];
+        [stops addObject:@(ScanWave::softStart+(1-ScanWave::softStart)*x)];
+    }
+    mask.colors=colors;
+    mask.locations=stops;
+    ring.mask=mask;
+    [view.layer addSublayer:ring];
+    const auto epoch=CACurrentMediaTime()-std::max(0.,now()-ui.scanOrigin);
+    auto cycle=[&](CALayer* layer,NSString* property,double ScanWave::*member) {
+        auto anim=[CAKeyframeAnimation animationWithKeyPath:property];
+        auto values=[NSMutableArray arrayWithCapacity:97];
+        for (int i=0;i<=96;i++)
+            [values addObject:@(ScanWave::at(ScanWave::period*i/96.).*member)];
+        anim.values=values;
+        anim.duration=ScanWave::period;
+        anim.beginTime=epoch;
+        anim.repeatCount=HUGE_VALF;
+        if (@available(macOS 12.0,*)) anim.preferredFrameRateRange=CAFrameRateRangeMake(std::min(60.f,hz),hz,hz);
+        [layer addAnimation:anim forKey:property];
+    };
+    cycle(mask,@"transform.scale",&ScanWave::edge);
+    cycle(ring,@"transform.scale",&ScanWave::scale);
+    cycle(ring,@"opacity",&ScanWave::light);
+    cache.wave=ring;
+    cache.hz=hz;
+    cache.origin=ui.scanOrigin;
+    [CATransaction commit];
+}
+#endif
 }
 void paintView(Interface& ui,Layers& cache,NSView* view) {
     auto bounds=[view bounds];
@@ -226,6 +290,17 @@ void paintView(Interface& ui,Layers& cache,NSView* view) {
     if (!ctx) return;
     if (!ui.scanFinished) cache.discard(ui.page==Page::Map);
     Quartz p(cache,ctx,std::max(1.,[[view window] backingScaleFactor]),[view inLiveResize]);
+#ifndef ORBIT_CROSS_MAC
+    const bool screen=[NSGraphicsContext currentContextDrawingToScreen];
+    const bool previous=ui.scanComposited;
+    ui.scanComposited=screen && ui.page==Page::Scanning && !ui.reduceMotion &&
+        view.layer && bounds.size.width>=500 && bounds.size.height>=300;
+#endif
     ui.draw(p,bounds.size.width,bounds.size.height);
+#ifndef ORBIT_CROSS_MAC
+    if (!screen) ui.scanComposited=previous;
+    else if (ui.scanComposited) installWave(ui,cache,view);
+    else if (cache.wave) cache.removeWave();
+#endif
 }
 } // namespace orbit

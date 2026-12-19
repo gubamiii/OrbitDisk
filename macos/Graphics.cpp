@@ -52,76 +52,87 @@ void ticks(Paint& p,Point center,double r,bool map) {
 double unit(double t) { return std::clamp(t,0.,1.); }
 double smooth(double t) { t=unit(t); return t*t*(3-2*t); }
 
-// The wave only covers the engraving. The tick marks, live count and
-// pointer remain legible as the individual curves cross its soft edge.
-void dial(Paint& p,Point center,double r,bool busy,double value,double elapsed,
-          double progress,double opacity) {
-    const bool carry=busy && value>=0;
-    const double blend=carry?smooth(elapsed/.52):1;
-    // Keep the tip travelling forwards as a nearly full disk changes
-    // into the shorter scanning arc, without snapping back to twelve.
-    const double start=busy?elapsed*1.35+(carry?(value*tau-2.44)*blend:0):0;
-    const double span=busy?(1-blend)*std::max(0.,value)*tau+
-                      blend*(2.44+.56*std::sin(elapsed*1.6)):value*tau;
-    const double rotation=busy?elapsed*9.5*tau/360.:0;
-    const double emerge=carry?1:smooth(progress*4);
-    Rect box=bounds(center,r+2);
-    p.save();
-    p.alpha(opacity*emerge);
+void dialFrame(Paint& p,Point center,double r,Rect box) {
     if (p.beginLayer(2,1,box)) {
         ticks(p,center,r-10,false);
         p.circle(center,r-17,0x40413b,.8);
         p.circle(center,r*.454,0x40413b,.8);
         p.endLayer();
     }
+}
+
+void lines(Paint& p,Point center,double r,Rect box,bool lit,bool present=true) {
+    if (p.beginLayer(lit?1:0,1,box,present)) { engraving(p,center,r,lit); p.endLayer(); }
+}
+
+void uncover(Paint& p,Point center,double r,double inner,double outer) {
     p.save();
-    if (rotation) p.rotate(center,rotation);
-    auto lines=[&](bool lit) {
-        if (p.beginLayer(lit?1:0,1,box)) { engraving(p,center,r,lit); p.endLayer(); }
-    };
-    const double warmth=busy?blend:0;
-    if (warmth<1) {
-        p.alpha(opacity*emerge*(1-warmth));
-        lines(false);
-    }
-    if (warmth>0) {
-        p.alpha(opacity*emerge*.56*warmth);
-        lines(true);
-    }
-    if (span>0) {
-        p.alpha(opacity*emerge);
-        if (span<tau) p.clipWedge(center,r,start-rotation,span);
-        lines(true);
-    }
+    p.clipWedge(center,std::min(r*.92,r-18.5),0,tau);
+    p.alpha(1);
+    p.reveal(center,r*inner,r*outer,1);
     p.restore();
-    if (progress<1) {
-        const double edge=.418+.564*(.42*progress+.58*smooth(progress));
-        const double strength=carry?.90*smooth(elapsed/.16):1;
+}
+
+// Only the home screen shows occupied space with an arc and a pointer.
+void homeDial(Paint& p,Point center,double r,double value,double progress) {
+    const double span=value*tau;
+    const Rect box=bounds(center,r+2);
+    p.save();
+    p.alpha(smooth(progress*4));
+    dialFrame(p,center,r,box);
+    lines(p,center,r,box,false);
+    if (span>0) {
         p.save();
-        p.clipWedge(center,std::min(r*.92,r-18.5),0,tau);
-        p.alpha(1);
-        p.reveal(center,r*(edge-.056),r*(edge+.056),strength);
+        if (span<tau) p.clipWedge(center,r,0,span);
+        lines(p,center,r,box,true);
         p.restore();
     }
+    if (progress<1) {
+        const double edge=.418+.564*(.42*progress+.58*smooth(progress));
+        uncover(p,center,r,edge-.056,edge+.056);
+    }
     if (span>0) {
-        p.arc(center,r-17,start,span,accent,2.4);
-        double end=start+span;
-        p.line(polar(center,r*.464,end),polar(center,r-16,end),0xe2d9be);
-        auto dot=polar(center,r-17,end);
+        p.arc(center,r-17,0,span,accent,2.4);
+        p.line(polar(center,r*.464,span),polar(center,r-16,span),0xe2d9be);
+        auto dot=polar(center,r-17,span);
         p.circle(dot,6.1,dark); p.circle(dot,4.6,ink);
+    }
+    p.restore();
+}
+
+// Core Animation composites the cached engraving independently of text.
+// The same radial profile also draws the fallback and the handoff to the map.
+void scanDial(Paint& p,Point center,double r,double elapsed,bool hosted,bool reduced,double opacity) {
+    const Rect box=bounds(center,r+2);
+    p.save();
+    p.alpha(opacity);
+    dialFrame(p,center,r,box);
+    if (hosted) {
+        lines(p,center,r,box,true,false);
+    } else {
+        const auto wave=ScanWave::at(reduced?ScanWave::period*.5:elapsed);
+        p.save();
+        p.scaleAround(center,wave.scale);
+        p.alpha(opacity*wave.light);
+        lines(p,center,r,box,true);
+        p.restore();
+        if (!reduced) {
+            double outer=wave.edge*wave.scale;
+            uncover(p,center,r,ScanWave::softStart*outer,outer);
+        }
     }
     p.restore();
 }
 }
 void Interface::drawMeter(Paint& p) {
     const bool busy=page==Page::Scanning;
-    double value=meter(), r=radius;
+    const double value=meter(), r=radius;
     if (r<40) return;
-    if (busy) scanVisible=true;
-    const double start=busy?scanOrigin:intro;
-    const double elapsed=(start && !reduceMotion)?std::max(0.,now()-start):0;
-    const double progress=(start && !reduceMotion)?unit(elapsed/(busy?waveDuration:introDuration)):1;
-    dial(p,center,r,busy,busy?(reduceMotion?-1:scanFrom):value,elapsed,progress,1);
+    const double progress=intro && !reduceMotion?unit((now()-intro)/introDuration):1;
+    if (busy) {
+        scanVisible=true;
+        scanDial(p,center,r,now()-scanOrigin,scanComposited,reduceMotion,1);
+    } else homeDial(p,center,r,value,progress);
     p.save();
     if (!busy && progress<1) p.alpha(smooth(progress*3.5));
     double s=std::clamp(r/257.,.6,1.48);
@@ -163,7 +174,7 @@ void Interface::drawChart(Paint& p) {
     const double remaining=(1-t)*(1-t)*(1-t);
     if (scanFinished && t<1) {
         double elapsed=std::max(0.,scanFinished-scanOrigin);
-        dial(p,center,r+12,true,scanFrom,elapsed,unit(elapsed/waveDuration),remaining);
+        scanDial(p,center,r+12,elapsed,false,false,remaining);
     }
     p.save();
     const double alpha=1-(scanFinished?.88:.55)*remaining;

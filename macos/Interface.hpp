@@ -25,14 +25,25 @@ struct Paint {
     virtual void restore()=0;
     virtual void clip(Rect)=0;
     virtual void clipWedge(Point,double r,double start,double span)=0;
-    virtual void rotate(Point,double)=0;
     virtual void alpha(double)=0;
     virtual void scaleAround(Point,double) {}
     virtual void reveal(Point,double inner,double outer,double opacity) = 0;
     // Return false if the renderer has already painted a matching cached layer.
     // These layers contain vector geometry only. All text is drawn at native DPI.
-    virtual bool beginLayer(unsigned,uint64_t,Rect) { return true; }
+    virtual bool beginLayer(unsigned,uint64_t,Rect,bool=true) { return true; }
     virtual void endLayer() {}
+};
+
+// One slow outward reveal and a gentle return, with zero velocity at both
+// ends. Keep the inner strands visible throughout the cycle.
+struct ScanWave {
+    static constexpr double period=5.8, softStart=.82;
+    double edge,scale,light;
+    static ScanWave at(double seconds) {
+        const double phase=std::fmod(std::max(0.,seconds),period)/period;
+        const double t=.5-.5*std::cos(tau*phase);
+        return {.619+.485*t,.976+.024*t,.69+.31*t};
+    }
 };
 
 enum class Page { Home, Scanning, Map };
@@ -96,9 +107,9 @@ struct Interface {
     bool disk=true;
     double queryAt=0,changed=0,meterStart=0,hoverAt=0,noticeUntil=0;
     // Separate clocks keep a late volume listing from restarting the entrance.
-    static constexpr double introDuration=.88, waveDuration=1.05, mapDuration=.24;
-    double intro=0,scanOrigin=0,scanFrom=-1,scanFinished=0,scanPaintAt=0;
-    bool scanVisible=false;
+    static constexpr double introDuration=.88, mapDuration=.24;
+    double intro=0,scanOrigin=0,scanFinished=0,scanPaintAt=0;
+    bool scanVisible=false,scanComposited=false;
     double scroll=0,scrollMax=0,rowHeight=0,scrollStart=0,scrollPointer=0;
     double homeScroll=0,modalScroll=0,homeMax=0,modalMax=0;
     Rect listBox,homeBox,modalBox,track,thumb,searchBox;

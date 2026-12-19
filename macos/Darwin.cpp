@@ -207,6 +207,9 @@ public:
                 // is reported as an incomplete directory, never counted twice.
                 return first?posix(fd,sink):EIO;
             }
+            // Reserve only after validating the complete first page. Avoid
+            // repeated pointer-vector allocations for ordinary directories.
+            if (first && n>=4) sink.reserve(size_t(n));
             first=false;
             progress.bulkPages.fetch_add(1,std::memory_order_relaxed);
             for (const auto& item:scratch.entries) {

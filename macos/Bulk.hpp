@@ -70,6 +70,7 @@ public:
 inline bool decode(const unsigned char* page,size_t available,int count,std::vector<Record>& out) {
     out.clear();
     if (!page || count<0 || size_t(count)>available/24) return false;
+    if (size_t(count)>out.capacity()) out.reserve(size_t(count));
     for (int i=0;i<count;++i) {
         if (available<24) return false;
         uint32_t bytes;

@@ -1,7 +1,4 @@
 #include "Cocoa.hpp"
-#ifndef ORBIT_CROSS_MAC
-#import <QuartzCore/CADisplayLink.h>
-#endif
 #include <cstdio>
 #include <cstring>
 
@@ -203,6 +200,9 @@ NSURL* dropped(id<NSDraggingInfo> sender) {
 }
 - (void)pause:(BOOL)pause {
     _paused=pause;
+#ifndef ORBIT_CROSS_MAC
+    if (pause) _cache->removeWave();
+#endif
     if (!_paused && !_closed) {
         _model->reduceMotion=[[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
         [self anchorEntrance];
@@ -215,6 +215,7 @@ NSURL* dropped(id<NSDraggingInfo> sender) {
     _closed=YES;
     [self updateTimer];
 #ifndef ORBIT_CROSS_MAC
+    _cache->removeWave();
     [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:self];
 #endif
     if (_model->scanning) _model->scanning->stop();
@@ -514,7 +515,10 @@ NSWindow* makeWindow() {
     [app activateIgnoringOtherApps:YES];
 }
 #ifndef ORBIT_CROSS_MAC
-- (void)windowDidChangeScreen:(NSNotification*)notification { [_view syncFrameRate]; }
+- (void)windowDidChangeScreen:(NSNotification*)notification {
+    [_view syncFrameRate];
+    [_view setNeedsDisplay:YES];
+}
 #endif
 - (void)windowDidChangeOcclusionState:(NSNotification*)notification {
     [_view pause:!([_window occlusionState] & NSWindowOcclusionStateVisible)];

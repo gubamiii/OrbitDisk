@@ -22,6 +22,7 @@ class Visitor {
     void flush();
 public:
     Visitor(ScanPool&,Shard&,Folder*);
+    void reserve(size_t count) { parent->children.reserve(count); }
     void issue(View name,int error);
     void skip();
     void directory(View name,Bytes id);

@@ -69,10 +69,9 @@ void Interface::begin(Text path) {
     cancel(revealing);
     cancelSearch();
     resetHit();
-    scanFrom=page==Page::Home && (!intro || now()-intro>=introDuration)?meter():-1;
     scanOrigin=now();
     scanFinished=intro=0;
-    scanVisible=false;
+    scanVisible=scanComposited=false;
     returnPage=page;
     page=Page::Scanning;
     changed=0;
@@ -219,9 +218,11 @@ bool Interface::tick() {
         changed=scanFinished=0;
         dirty=true;
     }
-    if (page==Page::Scanning && reduceMotion) {
+    // Completion is checked on every tick above. While the compositor
+    // moves the lines, only redraw the counters and path at reading speed.
+    if (page==Page::Scanning && (reduceMotion || scanComposited)) {
         if (t+.001<scanPaintAt) return dirty;
-        scanPaintAt=t+.095;
+        scanPaintAt=t+(reduceMotion?.095:.08);
         return true;
     }
     return dirty || animating();
