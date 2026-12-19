@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>ru</string>
+  <key>CFBundleLocalizations</key><array><string>ru</string></array>
+  <key>CFBundleDisplayName</key><string>OrbitDisk</string>
+  <key>CFBundleName</key><string>OrbitDisk</string>
+  <key>CFBundleExecutable</key><string>OrbitDisk</string>
+  <key>CFBundleIdentifier</key><string>app.orbitdisk.mac</string>
+  <key>CFBundleIconFile</key><string>OrbitDisk.icns</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.5.0</string>
+  <key>CFBundleVersion</key><string>150</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSArchitecturePriority</key><array><string>arm64</string></array>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>ATSApplicationFontsPath</key><string>Fonts/</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>OrbitDisk читает имена и размеры объектов на рабочем столе для построения карты.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>OrbitDisk читает имена и размеры объектов в загрузках для построения карты.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>OrbitDisk читает имена и размеры объектов в документах для построения карты.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>OrbitDisk читает имена и размеры объектов на выбранном диске для построения карты.</string>
+</dict>
+</plist>
