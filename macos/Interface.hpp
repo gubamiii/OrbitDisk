@@ -50,7 +50,7 @@ enum class Page { Home, Scanning, Map };
 enum class Sheet { None, Help, Details, Report, Fonts };
 enum class Op {
     None, Choose, Refresh, Help, Disks, Drive, Start, Quick, Resume, Stop,
-    Back, Forward, Up, Go, Sector, Details, Reveal, Copy, Parent, Disk, Logical,
+    Back, Forward, Up, Go, Sector, Details, Reveal, OpenInFinder, Copy, Parent, Disk, Logical,
     Contents, Largest, Search, Report, Close, Fonts, Scroll, Background
 };
 struct Action {
@@ -65,7 +65,7 @@ struct Action {
     bool clickable() const { return op!=Op::None && op!=Op::Background; }
 };
 struct Target { Rect rect; Action action; Text title; };
-struct FinderItem { Text path; bool directory=false; };
+struct FinderItem { Text path; bool directory=false,openFolder=false; };
 struct Platform {
     virtual ~Platform()=default;
     virtual void choose()=0;

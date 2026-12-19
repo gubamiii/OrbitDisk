@@ -24,6 +24,10 @@ void icon(Paint& p,Point c,View name,Color color=soft,double s=1) {
     if (name=="folder") {
         stroke({{-9,6},{-9,-7},{-3,-7},{0,-4},{7,-4},{7,-1}});
         stroke({{-9,6},{-6,-1},{10,-1},{7,6},{-9,6}});
+    } else if (name=="finder") {
+        stroke({{8,1},{8,6},{7,7},{-8,7},{-9,6},{-9,-6},{-8,-7},{-3,-7},{0,-4},{2,-4}});
+        line(1,1,9,-7);
+        stroke({{4,-7},{9,-7},{9,-2}});
     } else if (name=="refresh") {
         p.arc(c,7*s,1.94,5.3,color,1.5*s);
         stroke({{6,-8},{6,-3},{1,-3}});
@@ -137,7 +141,9 @@ void Interface::draw(Paint& p,double w,double h) {
         p.label(title,{report.x+34,report.y,bw-38,32},13,c);
         target(report,{Op::Report},title);
         available-=bw+4;
-        if (focused() && (focused()!=current || keyboard>=0))
+        if (hover.op==Op::OpenInFinder && hover.entry)
+            status="В Finder    ·    "+visible(data->full(hover.entry));
+        else if (focused() && (focused()!=current || keyboard>=0))
             status=visible(data->full(focused()));
         else status="Файлов  "+number(data->root->files)+"     ·     Папок  "+number(data->root->folders)+
                     "     ·     "+duration(data->seconds);
@@ -310,9 +316,10 @@ void Interface::drawMap(Paint& p,Rect area) {
     double titleSize=current->length>42?24:current->length>24?29:compact?31:36;
     p.label(visible(current->name()),{x-1,y,w-47,48},titleSize,ink,Face::Display,Align::Left,true);
     Rect open{x+w-37,y+5,37,37};
-    if (hover.op==Op::Reveal) p.fill(open,hoverBg,7);
-    icon(p,open.center(),"folder",ink);
-    target(open,{Op::Reveal,current},"Показать в Finder");
+    const Action openCurrent{Op::OpenInFinder,current};
+    if (hover==openCurrent) p.fill(open,hoverBg,7);
+    icon(p,open.center(),"finder",hover==openCurrent?accent:ink);
+    target(open,openCurrent,"Текущая папка в Finder");
     Text summary=sizeText(current->size(disk))+"    ·    Файлов  "+number(current->files)+
                  "    ·    Папок  "+number(current->folders);
     if ((largest || searching) && shown) summary=(shown->matches>limit?
@@ -380,11 +387,13 @@ void Interface::drawMap(Paint& p,Rect area) {
         }
         size_t index=recursive?(branch && !branch->grouped()?branch->index:1000):i;
         p.label(index<999?ordinal(index):"·",{x,mid-10,36,20},10.8,mix(base,ink,.23),Face::Body,Align::Center);
-        double valueW=w<361?82:89;
-        bool showPercent=w>=360;
-        double end=x+w-23-valueW-(showPercent?59:0);
+        const double valueW=w<361?82:89;
+        const bool showPercent=w>=390;
+        const double right=x+w-37;
+        const double end=right-23-valueW-(showPercent?59:0);
         bool explain=linked && preview && e->directory && !recursive;
-        p.label(visible(e->name()),{x+45,mid-(recursive || explain?22:14),end-x-49,28},
+        const auto label=visible(e->name());
+        p.label(label,{x+45,mid-(recursive || explain?22:14),end-x-49,28},
                 w<370?14:15,ink,Face::Body,Align::Left,true);
         if (recursive || explain) {
             Text hint;
@@ -401,10 +410,19 @@ void Interface::drawMap(Paint& p,Rect area) {
                                  12.5,muted,Face::Body,Align::Right);
         bool denied=e->directory && e->folder()->error && e->folder()->children.empty();
         auto value=denied?Text("Нет доступа"):e->duplicate?Text("Учтено"):sizeText(e->size(disk));
-        p.label(value,{x+w-valueW-20,mid-14,valueW,28},denied?12.5:14,
+        p.label(value,{right-valueW-20,mid-14,valueW,28},denied?12.5:14,
                 denied?0xf6ad89:ink,linked?Face::Bold:Face::Body,Align::Right);
-        icon(p,{x+w-7,mid},e->directory?"next":"file",linked?soft:dim,e->directory?.82:.63);
-        target(clipRect(row,listBox),{Op::Go,e,i},visible(e->name())+", "+value);
+        icon(p,{right-7,mid},e->directory?"next":"file",linked?soft:dim,e->directory?.82:.63);
+        // Keep the map and Finder targets disjoint, including clipped rows.
+        const Action finder{Op::OpenInFinder,e,i};
+        const bool hot=hover==finder;
+        Rect key{right+5,mid-15,30,30};
+        p.fill(key,hot?0x4a2d23:linked?0x393a32:panel,7);
+        icon(p,key.center(),"finder",hot?0xff956a:linked?ink:soft,.88);
+        Rect jump{right+2,row.y,row.x+row.w-right-2,row.h};
+        row.w=jump.x-row.x;
+        target(clipRect(row,listBox),{Op::Go,e,i},label+", "+value);
+        target(clipRect(jump,listBox),finder,"В Finder — "+label);
     }
     p.restore();
     if (scrollMax>0) {
@@ -433,11 +451,12 @@ void Interface::drawSheet(Paint& p,double w,double h) {
         row("Каждое кольцо показывает следующий уровень папок.");
         row("Размер сектора соответствует доле файла или папки.");
         row("Войти в папку","Щелчок по строке или сектору");
+        row("Открыть папку в Finder","Значок папки со стрелкой справа");
         row("На уровень выше","Центр карты или ⌫");
         row("Назад и вперёд","⌘ [   /   ⌘ ]");
         row("Найти по имени","⌘ F");
         row("Подробности","Правая кнопка или пробел");
-        row("Показать в Finder","⌘ и щелчок");
+        row("Выделить объект в Finder","⌘ и щелчок");
         row("Скопировать путь","⌘ C");
         row("Выбрать папку или обновить","⌘ O   /   ⌘ R");
         row("Остановить или закрыть","Esc");

@@ -263,7 +263,8 @@ const std::vector<Entry*>& Interface::rows() const {
 }
 Entry* Interface::focused() const {
     if (sheet==Sheet::Details && inspected) return inspected;
-    if (hover.entry && (hover.op==Op::Go || hover.op==Op::Sector)) return hover.entry;
+    if (hover.entry && (hover.op==Op::Go || hover.op==Op::Sector || hover.op==Op::OpenInFinder))
+        return hover.entry;
     if (keyboard>=0 && size_t(keyboard)<rows().size()) return rows()[size_t(keyboard)];
     return current;
 }
@@ -329,6 +330,7 @@ void Interface::activate(Action a,bool command,bool inspect,int clicks) {
         case Op::Report: if (data) showSheet(Sheet::Report); break;
         case Op::Details: showSheet(Sheet::Details,a.entry?a.entry:focused()); break;
         case Op::Copy:
+        case Op::OpenInFinder:
         case Op::Reveal: {
             Entry* item=a.entry?a.entry:focused();
             if (!data || !item) break;
@@ -336,10 +338,11 @@ void Interface::activate(Action a,bool command,bool inspect,int clicks) {
             if (a.op==Op::Copy) host.copy(data->full(item));
             else {
                 cancel(revealing);
-                revealing=launch<FinderItem>([tree=data,item](Progress& p) {
+                const bool openFolder=a.op==Op::OpenInFinder && item->directory;
+                revealing=launch<FinderItem>([tree=data,item,openFolder](Progress& p) {
                     check(p.stopped);
                     if (!unchanged(*tree,item)) return FinderItem{};
-                    return FinderItem{tree->full(item),item->directory};
+                    return FinderItem{tree->full(item),item->directory,openFolder};
                 });
             }
             break;

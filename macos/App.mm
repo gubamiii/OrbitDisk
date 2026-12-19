@@ -34,11 +34,18 @@ struct Host final : Platform {
     void choose() override { [view chooseFolder]; }
     void copy(const Text& path) override { [view copyPath:path]; }
     void reveal(const FinderItem& item) override {
-        // The input is a verified absolute filesystem path, never a URL string
-        // or shell command. Finder only selects the item, it never opens it.
+        // Use Finder's directory viewer only. A generic open request would
+        // launch applications and documents that look like directories.
         NSURL* url=[NSURL fileURLWithFileSystemRepresentation:item.path.c_str()
                                                   isDirectory:item.directory relativeToURL:nil];
-        if (url) [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[url]];
+        if (!url) return;
+        auto workspace=[NSWorkspace sharedWorkspace];
+        if (item.openFolder && item.directory) {
+            NSString* path=[url path];
+            if (path && ![workspace isFilePackageAtPath:path] &&
+                [workspace selectFile:nil inFileViewerRootedAtPath:path]) return;
+        }
+        [workspace activateFileViewerSelectingURLs:@[url]];
     }
     void focusSearch(bool on) override { [view focusInput:on]; }
 };
@@ -325,12 +332,18 @@ NSURL* dropped(id<NSDraggingInfo> sender) {
     auto p=[self convertPoint:[e locationInWindow] fromView:nil];
     return {p.x,p.y};
 }
+- (BOOL)acceptsFirstMouse:(NSEvent*)event {
+    // Let a Finder button work in one click even after Finder took focus.
+    return event && _model && !_closed && _model->hit([self position:event]).op==Op::OpenInFinder;
+}
 - (void)mouseMoved:(NSEvent*)e {
     if (_model->point([self position:e])) {
         auto cursor=_model->hover.clickable()?[NSCursor pointingHandCursor]:[NSCursor arrowCursor];
         [cursor set];
         auto item=_model->hover.entry;
-        [self setToolTip:item && _model->data?string(visible(_model->data->full(item))):nil];
+        if (_model->hover.op==Op::OpenInFinder && item)
+            [self setToolTip:item->directory?@"Перейти в Finder":@"Показать файл в Finder"];
+        else [self setToolTip:item && _model->data?string(visible(_model->data->full(item))):nil];
         [self refreshView];
     }
 }

@@ -146,6 +146,7 @@ extern NSString *NSHomeDirectory(void);
 + (instancetype)fileURLWithFileSystemRepresentation:(const char*)path isDirectory:(BOOL)directory relativeToURL:(NSURL*)url;
 - (BOOL)isFileURL;
 - (NSString*)host;
+- (NSString*)path;
 - (const char*)fileSystemRepresentation;
 @end
 @interface NSTimer : NSObject
@@ -324,6 +325,8 @@ extern NSString *NSHomeDirectory(void);
 @end
 @interface NSWorkspace : NSObject
 + (NSWorkspace*)sharedWorkspace;
+- (BOOL)isFilePackageAtPath:(NSString*)path;
+- (BOOL)selectFile:(NSString*)file inFileViewerRootedAtPath:(NSString*)root;
 - (void)activateFileViewerSelectingURLs:(NSArray*)urls;
 - (BOOL)accessibilityDisplayShouldReduceMotion;
 @end

@@ -19,11 +19,13 @@ namespace {
 constexpr Bytes GB=1ull<<30;
 struct Host : Platform {
     int picks=0;
-    bool focused=false,isDirectory=false;
+    bool focused=false,isDirectory=false,openFolder=false;
     Text copied,revealed;
     void choose() override { ++picks; }
     void copy(const Text& path) override { copied=path; }
-    void reveal(const FinderItem& item) override { revealed=item.path; isDirectory=item.directory; }
+    void reveal(const FinderItem& item) override {
+        revealed=item.path; isDirectory=item.directory; openFolder=item.openFolder;
+    }
     void focusSearch(bool on) override { focused=on; }
 };
 // Optional portable drawing stream. This exercises the very same calls as
@@ -258,10 +260,27 @@ int main(int argc,char** argv) {
     click(Op::Copy);
     assert(host.copied=="/System/Volumes/Data/Проекты");
     ui.activate({Op::Reveal,data->locate("Проекты")}); wait(ui);
-    assert(host.isDirectory && host.revealed==host.copied);
-    ui.activate({Op::Reveal,data->locate("Обмен")}); wait(ui);
+    assert(host.isDirectory && !host.openFolder && host.revealed==host.copied);
+    // The row and its Finder button must remain separate at all window sizes.
+    for (int w:{896,1056,1150,1440}) {
+        frame("",w,588);
+        auto jump=button(Op::OpenInFinder);
+        assert(ui.hit(jump).entry==ui.rows().front() && ui.hit(button(Op::Go)).op==Op::Go);
+        ui.point(jump);
+        assert(ui.focused()==ui.rows().front());
+        ui.clicked(jump,false,false,1); wait(ui);
+        assert(host.openFolder && host.revealed==host.copied && ui.current==data->root && ui.back.empty());
+        ui.clicked(jump,true,false,1); wait(ui);
+        assert(host.openFolder && host.revealed==host.copied);
+        ui.clicked(button(Op::Go),true,false,1); wait(ui);
+        assert(!host.openFolder && host.revealed==host.copied);
+    }
+    ui.activate({Op::OpenInFinder,data->locate("Обмен")}); wait(ui);
     assert(host.revealed==host.copied && !ui.notice.empty());
     frame(); click(Op::Go); assert(ui.current->name()=="Проекты"); frame("folder");
+    click(Op::OpenInFinder); wait(ui);
+    assert(host.openFolder && host.revealed=="/System/Volumes/Data/Проекты/Отель");
+    assert(ui.current->name()=="Проекты" && ui.back.size()==1);
     ui.clicked(ui.center,false,false,1);
     assert(ui.current==data->root);
     frame(); click(Op::Back); assert(ui.current->name()=="Проекты");
@@ -270,11 +289,15 @@ int main(int argc,char** argv) {
     frame(); click(Op::Largest); wait(ui);
     assert(ui.rows().size()==500 && !ui.rows().front()->directory);
     frame("largest");
+    click(Op::OpenInFinder,1); wait(ui);
+    assert(!host.openFolder && !host.isDirectory && host.revealed==data->full(ui.rows()[1]));
     ui.clicked(button(Op::Go),false,false,1); wait(ui);
     assert(!host.isDirectory && host.revealed==data->full(ui.rows()[0]));
     frame(); click(Op::Search); ui.setQuery("проект"); wait(ui);
     frame("search");
     assert(ui.rows().size()==1 && host.focused);
+    click(Op::OpenInFinder); wait(ui);
+    assert(host.openFolder && host.revealed==host.copied && ui.searching && ui.current==data->root);
     ui.escape(); assert(!host.focused && ui.rows().size()==500);
     frame(); click(Op::Report); frame("report"); ui.escape();
     ui.begin("/bad"); wait(ui); assert(ui.page==Page::Map && ui.data==data && ui.notice=="Доступ запрещён");
@@ -331,6 +354,9 @@ int main(int argc,char** argv) {
     assert(ui.chart.rings[0].size()==1 && ui.chart.rings[0][0].grouped() && paint.labels<75);
     assert(ui.wheel(ui.listBox.center(),1e9)); frame("",896,588);
     assert(ui.scroll==ui.scrollMax);
+    click(Op::OpenInFinder,99999); wait(ui);
+    assert(host.revealed==dense->full(ui.rows().back()) && !host.openFolder && ui.scroll==ui.scrollMax);
+    assert(ui.hit({button(Op::OpenInFinder,99999).x,ui.listBox.y+ui.listBox.h+1}).op!=Op::OpenInFinder);
     ui.keyMove(1); frame(); assert(ui.keyboard==0 && ui.scroll==0);
     click(Op::Search); ui.setQuery("музей"); wait(ui);
     assert(ui.rows().size()==500 && ui.shown->matches==100000);
