@@ -37,6 +37,7 @@ inline View resource(int id) {
 inline void require(HRESULT hr) {
     if (FAILED(hr)) throw std::runtime_error("Ошибка Windows "+std::to_string(unsigned(hr)));
 }
+void showInExplorer(const FinderItem& item);
 Release latestRelease();
 Release parseRelease(View data);
 } // namespace orbit

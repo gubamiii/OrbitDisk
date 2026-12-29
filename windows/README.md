@@ -31,7 +31,7 @@ The release EXE accepts `--self-test` followed by an absolute local folder path 
 
 ## Implementation
 
-- [App.cpp](App.cpp) handles the window, keyboard, drag and drop, search input, clipboard, folder picker and File Explorer. Before opening or selecting an item, OrbitDisk checks its volume, type and file ID again. File selections use Explorer’s `/select` option.
+- [App.cpp](App.cpp) handles the window, keyboard, drag and drop, search input, clipboard, folder picker and File Explorer. Before opening or selecting an item, OrbitDisk checks its volume, type and file ID again. [Explorer.cpp](Explorer.cpp) selects the item in an existing Explorer view when possible and uses the system Explorer’s `/select` option to open a new location.
 - [Files.cpp](Files.cpp) reads directory entries in batches. It falls back to per-item metadata where the file system lacks the required data. Local fixed and removable drives are supported. Reparse points, offline files and network paths are excluded.
 - [Renderer.cpp](Renderer.cpp) and [Paint.cpp](Paint.cpp) use Direct3D 11, Direct2D, DirectWrite and DirectComposition. The scan animation follows the same timing curve as Core Animation on macOS. A drawing fallback covers systems where the composition layer is unavailable.
 - The [shared C++ core](../shared) owns the map, colors, layout, animation timing, search, navigation, sorting, scan scheduling and release selection. [Updates.cpp](Updates.cpp) uses WinHTTP and the Windows JSON API. **F6** or the version button starts an update check.

@@ -64,7 +64,7 @@ def build(out, toolchain, test):
         flags = ["-std=c++17", "-D_WIN32_WINNT=0x0A00", "-DWINVER=0x0A00", "-DUNICODE", "-D_UNICODE",
                  "-Wall", "-Wextra", "-O3", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong",
                  "-ffile-prefix-map="+str(ROOT)+"=.", "-DORBIT_TEST" if test else "-DNDEBUG"]
-        sources = ["App", "Files", "Paint", "Renderer", "Updates"]
+        sources = ["App", "Explorer", "Files", "Paint", "Renderer", "Updates"]
         sources += ["../shared/"+f for f in ("Engine", "Graphics", "Interface", "Layout", "Scan", "Search")]
 
         def compile_one(source):
@@ -75,7 +75,7 @@ def build(out, toolchain, test):
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
             objects = list(pool.map(compile_one, sources))
         libs = ["d2d1", "dwrite", "dcomp", "d3d11", "dxgi", "dwmapi", "comctl32", "gdi32", "shell32",
-                "ole32", "uuid", "winhttp", "runtimeobject", "normaliz", "windowscodecs"]
+                "ole32", "oleaut32", "uuid", "winhttp", "runtimeobject", "normaliz", "windowscodecs"]
         subprocess.run([compiler, "-municode", "-mwindows", "-static", "-s",
                         "-Wl,--gc-sections,--no-insert-timestamp,--dynamicbase,--nxcompat,--high-entropy-va",
                         *objects, resource, *["-l"+s for s in libs], "-o", temp / name], cwd=HERE, check=True)

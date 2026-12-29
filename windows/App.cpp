@@ -68,28 +68,6 @@ struct Window final : Platform {
         ui.alert(success?"Путь скопирован":"Не удалось скопировать путь.");
     }
     RevealRequest backgroundReveal() const override { return showInExplorer; }
-    static void showInExplorer(const FinderItem& item) {
-        // Use the system Explorer directly. A file is always an argument to
-        // /select, never the executable or the target of an Open verb.
-        constexpr auto failed="Проводник не смог показать объект. Скопируйте путь из сведений.";
-        if (!absoluteLocalForm(item.path)) throw std::runtime_error(failed);
-        auto path=wide(item.path);
-        if (path.empty() || path.find(L'"')!=Wide::npos) throw std::runtime_error(failed);
-        wchar_t system[MAX_PATH+1]{};
-        auto n=GetSystemWindowsDirectoryW(system,MAX_PATH+1);
-        if (!n || n>MAX_PATH) throw std::runtime_error(failed);
-        Wide explorer=Wide(system)+L"\\explorer.exe";
-        Wide command=L"\""+explorer+L"\" ";
-        if (!item.directory || !item.openFolder) command+=L"/select,";
-        command+=path.size()==3?path:L"\""+path+L"\"";
-        STARTUPINFOW startup{};
-        startup.cb=sizeof(startup);
-        PROCESS_INFORMATION process{};
-        if (!CreateProcessW(explorer.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,
-                            system,&startup,&process)) throw std::runtime_error(failed);
-        CloseHandle(process.hThread);
-        CloseHandle(process.hProcess);
-    }
     ReleaseRequest updateRequest() const override { return latestRelease; }
     bool openDownload(const Text& url) override {
         if (url.empty()) return false;
