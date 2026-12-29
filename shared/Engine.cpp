@@ -5,13 +5,20 @@
 #include <exception>
 #include <new>
 #include <thread>
-#include <unordered_map>
 
 namespace orbit {
 bool absoluteLocalForm(View path) {
-    if (path.empty() || path.front()!='/' || path.find('\0')!=View::npos) return false;
-    for (size_t i=1;i<path.size();) {
-        auto end=path.find('/',i);
+    if (path.find('\0')!=View::npos) return false;
+#ifdef _WIN32
+    if (path.size()<3 || !((path[0]>='A' && path[0]<='Z') || (path[0]>='a' && path[0]<='z')) ||
+        path[1]!=':' || path[2]!=separator) return false;
+    size_t i=3;
+#else
+    if (path.empty() || path.front()!='/') return false;
+    size_t i=1;
+#endif
+    while (i<path.size()) {
+        auto end=path.find(separator,i);
         if (!component(path.substr(i,end-i))) return false;
         if (end==View::npos) break;
         i=end+1;
@@ -23,7 +30,7 @@ Text join(View directory,View name) {
     Text path;
     path.reserve(directory.size()+name.size()+1);
     path+=directory;
-    if (path.empty() || path.back()!='/') path+='/';
+    if (path.empty() || path.back()!=separator) path+=separator;
     path+=name;
     return path;
 }
@@ -124,7 +131,7 @@ void Entry::relative(Text& out) const {
     for (auto e=this;e->parent;e=e->parent) {
         pos-=e->length;
         std::memcpy(out.data()+pos,e->text,e->length);
-        if (pos) out[--pos]='/';
+        if (pos) out[--pos]=separator;
     }
 }
 unsigned char* Shard::alloc(size_t n) {
@@ -173,7 +180,7 @@ Tree::Tree(Text base,Text label,Bytes id,unsigned workers):path(std::move(base))
 Folder* Tree::locate(View relative) const {
     auto d=root;
     while (!relative.empty()) {
-        auto slash=relative.find('/');
+        auto slash=relative.find(separator);
         auto part=relative.substr(0,slash);
         auto it=std::find_if(d->children.begin(),d->children.end(),[&](Entry* e){
             return e->directory && e->name()==part;
@@ -274,8 +281,8 @@ struct DirectorySort {
 };
 }
 
-// A worker can finalize a leaf while its entries are still in cache. It
-// must not do so if a hard link may change the sizes after deduplication.
+// Finalize leaves while their entries are hot. Deduplication invalidates
+// only leaves whose totals actually change.
 void Folder::prepareLeaf(const Stop& stop) {
     for (auto e:children) {
         logical=sum(logical,e->logical);
@@ -288,21 +295,28 @@ void Folder::prepareLeaf(const Stop& stop) {
 
 void Tree::finish(const Stop& stop) {
     check(stop);
-    // Only files with st_nlink > 1 need the inode table. Assign bytes to
-    // the same path even if workers or the filesystem change enumeration order.
+    // macOS reports link counts. Windows directory pages give us the file
+    // ID without a count, so every NTFS file can be a candidate. A single
+    // pointer array avoids allocating a hash node per file.
     size_t links=0,iter=0;
     for (auto& s:shards) links+=s->links.size();
     if (links) {
-        std::unordered_map<Bytes,Entry*> seen;
-        seen.reserve(links);
+        std::vector<Entry*> seen(links+links/2+1);
         for (auto& s:shards) {
             for (auto e:s->links) {
                 if (!(++iter & 1023)) check(stop);
-                auto [it,first]=seen.emplace(e->id,e);
-                if (first) continue;
-                auto& prior=it->second;
+                auto slot=mixed(e->id)%seen.size();
+                while (seen[slot] && seen[slot]->id!=e->id)
+                    if (++slot==seen.size()) slot=0;
+                auto& prior=seen[slot];
+                if (!prior) { prior=e; continue; }
                 if (e->relative()<prior->relative()) std::swap(e,prior);
                 e->duplicate=true;
+                if (auto d=e->parent; d->prepared) {
+                    d->prepared=false;
+                    d->logical=d->allocated=d->files=0;
+                    d->alternate.clear();
+                }
             }
             std::vector<Entry*>().swap(s->links);
         }

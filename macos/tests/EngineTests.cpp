@@ -1,4 +1,4 @@
-#include "../Scan.hpp"
+#include "../../shared/Scan.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>

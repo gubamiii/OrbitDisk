@@ -1,4 +1,5 @@
 #include "Cocoa.hpp"
+#include "Updates.hpp"
 #include <cstdio>
 #include <cstring>
 
@@ -31,6 +32,12 @@ namespace {
 struct Host final : Platform {
     __unsafe_unretained OrbitView* view;
     explicit Host(OrbitView* v):view(v) {}
+#ifndef ORBIT_CROSS_MAC
+    ReleaseRequest updateRequest() const override { return latestRelease; }
+    bool openDownload(const Text& address) override {
+        return !address.empty() && [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:string(address)]];
+    }
+#endif
     void choose() override { [view chooseFolder]; }
     void copy(const Text& path) override { [view copyPath:path]; }
     void reveal(const FinderItem& item) override {
@@ -225,6 +232,7 @@ NSURL* dropped(id<NSDraggingInfo> sender) {
     _cache->removeWave();
     [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:self];
 #endif
+    if (_model->checking) _model->checking->stop();
     if (_model->scanning) _model->scanning->stop();
     if (_model->filtering) _model->filtering->stop();
     if (_model->revealing) _model->revealing->stop();
@@ -341,7 +349,9 @@ NSURL* dropped(id<NSDraggingInfo> sender) {
         auto cursor=_model->hover.clickable()?[NSCursor pointingHandCursor]:[NSCursor arrowCursor];
         [cursor set];
         auto item=_model->hover.entry;
-        if (_model->hover.op==Op::OpenInFinder && item)
+        if (_model->hover.op==Op::CheckUpdate)
+            [self setToolTip:@"Проверить обновления на GitHub"];
+        else if (_model->hover.op==Op::OpenInFinder && item)
             [self setToolTip:item->directory?@"Перейти в Finder":@"Показать файл в Finder"];
         else [self setToolTip:item && _model->data?string(visible(_model->data->full(item))):nil];
         [self refreshView];
@@ -400,7 +410,7 @@ NSURL* dropped(id<NSDraggingInfo> sender) {
     auto op=Op([item tag]);
     if (op==Op::Search && _model->isSearching()) [_input selectText:nil];
     else if (_model->page==Page::Map || op==Op::Help || op==Op::Choose || op==Op::Refresh ||
-             op==Op::Stop || op==Op::Start) _model->activate({op});
+             op==Op::Stop || op==Op::Start || op==Op::CheckUpdate) _model->activate({op});
     [self refreshView];
 }
 - (NSArray*)accessibilityChildren {
@@ -453,6 +463,7 @@ void installMenu(NSApplication* app,OrbitView* view) {
     };
     auto main=menu(bar,@"OrbitDisk");
     item(main,@"Об OrbitDisk",app,@selector(orderFrontStandardAboutPanel:),@"");
+    command(main,@"Проверить обновления…",Op::CheckUpdate,@"");
     [main addItem:[NSMenuItem separatorItem]];
     item(main,@"Скрыть OrbitDisk",app,@selector(hide:),@"h");
     item(main,@"Завершить OrbitDisk",app,@selector(terminate:),@"q");
@@ -576,6 +587,15 @@ static int checkMac(const char* root) {
 
 int main(int argc,char** argv) {
     @autoreleasepool {
+#ifndef ORBIT_CROSS_MAC
+        if (argc==2 && !std::strcmp(argv[1],"--check-update")) {
+            try {
+                auto release=latestRelease();
+                std::printf("latest=%s available=%d\n",release.number.c_str(),release.available);
+                return release.available?0:1;
+            } catch (const std::exception& e) { std::fprintf(stderr,"%s\n",e.what()); return 2; }
+        }
+#endif
         auto app=[NSApplication sharedApplication];
         [app setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]];
         if (argc==3 && !std::strcmp(argv[1],"--self-test")) return checkMac(argv[2]);

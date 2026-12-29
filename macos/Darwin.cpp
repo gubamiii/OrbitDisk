@@ -1,7 +1,7 @@
 #if !defined(__APPLE__)
 #error This translation unit targets macOS.
 #endif
-#include "Scan.hpp"
+#include "../shared/Scan.hpp"
 #include <cerrno>
 #include <cctype>
 #include <dirent.h>

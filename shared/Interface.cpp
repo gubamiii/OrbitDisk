@@ -44,7 +44,7 @@ Text trimmed(Text s) {
 }
 }
 Interface::~Interface() {
-    cancel(listing); cancel(scanning); cancel(filtering); cancel(revealing);
+    cancel(listing); cancel(scanning); cancel(filtering); cancel(revealing); cancel(checking);
 }
 void Interface::alert(Text text) {
     notice=std::move(text);
@@ -166,6 +166,17 @@ void Interface::updateList(bool debounce) {
 bool Interface::tick() {
     bool dirty=false;
     double t=now();
+    if (auto job=complete(checking)) {
+        if (!job->failure.empty()) alert(job->failure);
+        else if (!job->result.newer()) alert("У вас последняя версия OrbitDisk");
+        else if (!job->result.available) alert("Сборка для вашей системы ещё не опубликована.");
+        else {
+            update=std::move(job->result);
+            if (page!=Page::Scanning && sheet==Sheet::None) showSheet(Sheet::Update);
+            else alert("Доступна версия "+update.number+". Нажмите на версию внизу окна.");
+        }
+        dirty=true;
+    }
     if (auto job=complete(listing)) {
         if (!job->failure.empty()) {
             if (page==Page::Home) alert(job->failure);
@@ -197,7 +208,7 @@ bool Interface::tick() {
         if (!job->failure.empty()) alert(job->failure);
         else if (!job->cancelled && job->result.path.empty())
             alert("Объект изменился или недоступен. Обновите карту.");
-        else if (!job->cancelled) host.reveal(job->result);
+        else if (!job->cancelled && !host.backgroundReveal()) host.reveal(job->result);
         dirty=true;
     }
     if (queryAt && t>=queryAt) { updateList(); dirty=true; }
@@ -242,6 +253,7 @@ double Interface::nextTick() const {
     if (animating()) return 1./60;
     if (listing || filtering || revealing || queryAt) return .008;
     if (hoverAt) return .055;
+    if (checking) return .1;
     if (!notice.empty()) return .2;
     return 0;
 }
@@ -282,6 +294,22 @@ void Interface::showSheet(Sheet value,Entry* e) {
     if (searching) host.focusSearch(value==Sheet::None);
 }
 void Interface::activate(Action a,bool command,bool inspect,int clicks) {
+    if (a.op==Op::CheckUpdate && !inspect && sheet==Sheet::None) {
+        if (checking) return;
+        if (update.available) {
+            if (page==Page::Scanning) alert("Обновление можно скачать после сканирования.");
+            else showSheet(Sheet::Update);
+        } else if (auto request=host.updateRequest()) {
+            notice.clear();
+            checking=launch<Release>([request](Progress&){ return request(); });
+        }
+        return;
+    }
+    if (a.op==Op::Download && sheet==Sheet::Update && update.available && !inspect) {
+        if (!host.openDownload(update.url())) alert("Не удалось открыть браузер.");
+        else { showSheet(Sheet::None); alert("Загрузка открыта в браузере."); }
+        return;
+    }
     if (page==Page::Scanning) {
         if (a.op==Op::Stop && scanning) scanning->stop();
         return;
@@ -339,10 +367,13 @@ void Interface::activate(Action a,bool command,bool inspect,int clicks) {
             else {
                 cancel(revealing);
                 const bool openFolder=a.op==Op::OpenInFinder && item->directory;
-                revealing=launch<FinderItem>([tree=data,item,openFolder](Progress& p) {
+                revealing=launch<FinderItem>([tree=data,item,openFolder,request=host.backgroundReveal()](Progress& p) {
                     check(p.stopped);
                     if (!unchanged(*tree,item)) return FinderItem{};
-                    return FinderItem{tree->full(item),item->directory,openFolder};
+                    FinderItem found{tree->full(item),item->directory,openFolder};
+                    check(p.stopped);
+                    if (request) request(found);
+                    return found;
                 });
             }
             break;

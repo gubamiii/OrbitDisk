@@ -23,21 +23,21 @@
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.cpp";
 			name = "Interface.cpp";
-			path = "Interface.cpp";
+			path = "../shared/Interface.cpp";
 			sourceTree = "<group>";
 		};
 		2ECC2213B94A34A2BCF5735F = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.cpp";
 			name = "Graphics.cpp";
-			path = "Graphics.cpp";
+			path = "../shared/Graphics.cpp";
 			sourceTree = "<group>";
 		};
 		8AB375368BB2F738CC9ABD31 = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.cpp";
 			name = "Layout.cpp";
-			path = "Layout.cpp";
+			path = "../shared/Layout.cpp";
 			sourceTree = "<group>";
 		};
 		4142E4F84058CC54BA3F3E08 = {
@@ -51,21 +51,21 @@
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.h";
 			name = "Interface.hpp";
-			path = "Interface.hpp";
+			path = "../shared/Interface.hpp";
 			sourceTree = "<group>";
 		};
 		FD23CE7533F83011E5C58466 = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.h";
 			name = "Chart.hpp";
-			path = "Chart.hpp";
+			path = "../shared/Chart.hpp";
 			sourceTree = "<group>";
 		};
 		D0CE95E372A3EABF40DA1BE5 = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.cpp";
 			name = "Engine.cpp";
-			path = "Engine.cpp";
+			path = "../shared/Engine.cpp";
 			sourceTree = "<group>";
 		};
 		2041E5C58BD0B9CA836ECB51 = {
@@ -79,21 +79,21 @@
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.cpp";
 			name = "Scan.cpp";
-			path = "Scan.cpp";
+			path = "../shared/Scan.cpp";
 			sourceTree = "<group>";
 		};
 		C3ED57B7DB29B4471304210B = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.cpp";
 			name = "Search.cpp";
-			path = "Search.cpp";
+			path = "../shared/Search.cpp";
 			sourceTree = "<group>";
 		};
 		C9F36AC2504648AB75B85CEE = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.h";
 			name = "Engine.hpp";
-			path = "Engine.hpp";
+			path = "../shared/Engine.hpp";
 			sourceTree = "<group>";
 		};
 		418BE8AD88AF76C219A92723 = {
@@ -107,7 +107,7 @@
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.cpp.h";
 			name = "Scan.hpp";
-			path = "Scan.hpp";
+			path = "../shared/Scan.hpp";
 			sourceTree = "<group>";
 		};
 		AD5A20ED25A4B860C125C901 = {

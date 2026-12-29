@@ -40,13 +40,6 @@ void Visitor::flush() {
 ScanPool::ScanPool(Tree& t,Progress& p,const Reader& r,Bytes b)
     :tree(t),progress(p),reader(r),budget(b) {}
 namespace {
-// Mix the file number before using the high bits for a shard and the low
-// bits for its table. File numbers may be sequential or share a long prefix.
-Bytes mixed(Bytes id) {
-    id=(id^(id>>30))*0xbf58476d1ce4e5b9ull;
-    id=(id^(id>>27))*0x94d049bb133111ebull;
-    return id^(id>>31);
-}
 bool place(std::vector<Bytes>& slots,Bytes id,Bytes hash) {
     const size_t mask=slots.size()-1;
     auto i=size_t(hash)&mask;
@@ -92,7 +85,6 @@ void ScanPool::runOne(Folder* d,unsigned index,Scratch& scratch) {
     d->relative(relative);
     progress.update(relative.empty()?View(tree.path):View(relative));
     auto& shard=*tree.shards[index];
-    const auto links=shard.links.size();
     Visitor sink(*this,shard,d);
     int err=reader.read(*d,relative,sink,scratch);
     if (err) {
@@ -100,11 +92,11 @@ void ScanPool::runOne(Folder* d,unsigned index,Scratch& scratch) {
         report(d,{},err);
         if (d==tree.root && d->children.empty())
             throw std::runtime_error(err==EACCES || err==EPERM ?
-                "Нет доступа к папке. Проверьте разрешения в настройках macOS." :
+                "Нет доступа к папке. Проверьте права доступа." :
                 "Не удалось прочитать папку. Проверьте, что диск подключён.");
     }
     sink.flush();
-    if (sink.children.empty() && links==shard.links.size() && d->children.size()<4096)
+    if (sink.children.empty() && d->children.size()<4096)
         d->prepareLeaf(progress.stopped);
     progress.folders.fetch_add(1,std::memory_order_relaxed);
     if (!sink.children.empty()) {

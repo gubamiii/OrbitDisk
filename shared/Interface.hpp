@@ -1,5 +1,6 @@
 #pragma once
 #include "Chart.hpp"
+#include "Release.hpp"
 #include <functional>
 #include <optional>
 
@@ -47,11 +48,11 @@ struct ScanWave {
 };
 
 enum class Page { Home, Scanning, Map };
-enum class Sheet { None, Help, Details, Report, Fonts };
+enum class Sheet { None, Help, Details, Report, Fonts, Update };
 enum class Op {
     None, Choose, Refresh, Help, Disks, Drive, Start, Quick, Resume, Stop,
     Back, Forward, Up, Go, Sector, Details, Reveal, OpenInFinder, Copy, Parent, Disk, Logical,
-    Contents, Largest, Search, Report, Close, Fonts, Scroll, Background
+    Contents, Largest, Search, Report, Close, Fonts, Scroll, CheckUpdate, Download, Background
 };
 struct Action {
     Op op=Op::None;
@@ -66,12 +67,19 @@ struct Action {
 };
 struct Target { Rect rect; Action action; Text title; };
 struct FinderItem { Text path; bool directory=false,openFolder=false; };
+using RevealRequest=void (*)(const FinderItem&);
 struct Platform {
     virtual ~Platform()=default;
     virtual void choose()=0;
     virtual void copy(const Text& path)=0;
-    virtual void reveal(const FinderItem& item)=0;
+    // AppKit runs on the main thread. Explorer can wait for a shell process
+    // and must run on a worker that owns no pointers to the window.
+    virtual RevealRequest backgroundReveal() const { return nullptr; }
+    virtual void reveal(const FinderItem&) {}
     virtual void focusSearch(bool on)=0;
+    // The background job must never retain the window or its Platform.
+    virtual ReleaseRequest updateRequest() const { return nullptr; }
+    virtual bool openDownload(const Text&) { return false; }
 };
 
 template<class T> struct Job {
@@ -101,6 +109,8 @@ struct Interface {
     std::shared_ptr<Job<std::shared_ptr<Tree>>> scanning;
     std::shared_ptr<Job<Result>> filtering;
     std::shared_ptr<Job<FinderItem>> revealing;
+    std::shared_ptr<Job<Release>> checking;
+    Release update;
     std::shared_ptr<Result> shown,largestCache[2],searchCache;
     bool cacheDisk=true;
     Text cachedQuery,query,scanPath,notice,licenses;

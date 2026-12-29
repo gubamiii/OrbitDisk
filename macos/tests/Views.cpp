@@ -1,4 +1,4 @@
-#include "../Interface.hpp"
+#include "../../shared/tests/Fixture.hpp"
 #include <cassert>
 #include <cstdio>
 #include <thread>
@@ -20,7 +20,10 @@ constexpr Bytes GB=1ull<<30;
 struct Host : Platform {
     int picks=0;
     bool focused=false,isDirectory=false,openFolder=false;
-    Text copied,revealed;
+    Text copied,revealed,download;
+    ReleaseRequest request=nullptr;
+    ReleaseRequest updateRequest() const override { return request; }
+    bool openDownload(const Text& address) override { download=address; return true; }
     void choose() override { ++picks; }
     void copy(const Text& path) override { copied=path; }
     void reveal(const FinderItem& item) override {
@@ -90,45 +93,9 @@ struct Capture final : Paint {
     }
     void scaleAround(Point,double factor) override { assert(factor>.95 && factor<=1); }
 };
-std::shared_ptr<Tree> example() {
-    auto t=std::make_shared<Tree>("/System/Volumes/Data","Данные Mac",1);
-    auto& a=*t->shards[0];
-    unsigned id=4;
-    int serial=0;
-    std::function<void(Folder*,Bytes,int)> fill=[&](Folder* f,Bytes size,int depth) {
-        int count=depth?(4+int(id%4)):1;
-        Bytes remain=size;
-        for (int i=0;i<count;++i) {
-            Bytes n=i==count-1?remain:remain*(27+id%36)/100;
-            remain-=n;
-            auto label=std::to_string(++serial);
-            if (depth && (i==0 || i==2 || i==4)) fill(a.directory(f,"Папка "+label,id++),n,depth-1);
-            else a.file(f,"Материалы — "+label+".tiff",n+321,n,id++);
-        }
-    };
-    for (auto [name,n] : std::vector<std::pair<Text,int>>{
-        {"Проекты",170},{"Библиотека моделей",96},{"Визуализации",78},{"Архив",53},{"Фотографии",37},
-        {"Загрузки",28},{"Документы",14},{"Музыка",7},{"Обмен",4},{"Книги",3},{"Рабочий стол",2},{"Прочее",1}}) {
-        auto d=a.directory(t->root,name,id++);
-        if (name=="Проекты") {
-            Bytes remain=GB*n;
-            for (auto [v,p]:std::vector<std::pair<Text,int>>{{"Отель",43},{"Жилой квартал",22},{"Генплан",14},
-                 {"Павильон",8},{"Детский сад",6},{"Конкурсы",4},{"Эскизы",3}}) {
-                Bytes bytes=p==3?remain:GB*n*p/100;
-                fill(a.directory(d,v,id++),bytes,2); remain-=bytes;
-            }
-        } else fill(d,n*GB,3);
-    }
-    t->errors=3; t->skipped=29; t->problems.push_back({"/Examples/Закрыто",13});
-    t->volume={t->path,"Данные Mac","APFS",953*GB,256*GB};
-    t->seconds=1.38;
-    Stop stop{false};
-    t->finish(stop);
-    return t;
-}
 void wait(Interface& ui) {
     auto start=now();
-    while (ui.filtering || ui.scanning || ui.queryAt || ui.revealing) {
+    while (ui.filtering || ui.scanning || ui.queryAt || ui.revealing || ui.checking) {
         ui.tick(); assert(now()-start<5);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -225,6 +192,39 @@ int main(int argc,char** argv) {
                {"/Volumes/Archive","Архив","APFS",1863*GB,1126*GB,true}};
     ui.quick={{"Загрузки","/Downloads"},{"Рабочий стол","/Desktop"},{"Документы","/Documents"}};
     frame("home");
+    assert(parseVersion("1.10.0")>parseVersion("1.9.9"));
+    assert(parseVersion(version));
+    for (auto tag:{"1.9","v1","v1.09.1","v1.8.0-rc","v1.2.3/../../","v1.2.3.4","v1..3","v9999999.1.1"}) {
+        try { Release::fromTag(tag); assert(false); } catch (const std::runtime_error&) {}
+    }
+    host.request=[] { return Release::fromTag("v"+Text(version)); };
+    click(Op::CheckUpdate); wait(ui);
+    assert(ui.notice=="У вас последняя версия OrbitDisk" && host.download.empty());
+    host.request=[]() -> Release { throw std::runtime_error(offline); };
+    click(Op::CheckUpdate); wait(ui);
+    assert(ui.notice==offline && !ui.update.available);
+    host.request=[] {
+        auto release=Release::fromTag("v22.1.0");
+        release.asset(installer,"uploaded","https://example.org/");
+        release.asset("other","uploaded",release.url());
+        release.asset(installer,"new",release.url());
+        return release;
+    };
+    click(Op::CheckUpdate); wait(ui);
+    assert(!ui.update.available && ui.sheet==Sheet::None);
+    host.request=[] {
+        auto release=Release::fromTag("v22.1.0");
+        release.asset(installer,"uploaded",release.url());
+        return release;
+    };
+    click(Op::CheckUpdate); wait(ui);
+    assert(ui.sheet==Sheet::Update && host.download.empty());
+    frame("update",896,588); ui.escape(); frame();
+    click(Op::CheckUpdate); frame(); click(Op::Download);
+    assert(host.download==Text(releaseBase)+"v22.1.0/"+Text(installer));
+    assert(ui.sheet==Sheet::None);
+    ui.update={}; ui.notice.clear(); frame();
+    puts("PASS  update checking, numeric versions, trusted platform assets and user confirmation");
     click(Op::Drive,1);
     frame("small",896,588);
     assert(ui.selected==1 && ui.homeMax==0);
@@ -235,6 +235,8 @@ int main(int argc,char** argv) {
     ui.display(data);
     frame("map");
     frame("map-small",896,588);
+    assert(ui.hit(button(Op::CheckUpdate)).op==Op::CheckUpdate);
+    assert(ui.hit(button(Op::Report)).op==Op::Report);
     for (unsigned level=0;level<5;++level) {
         for (unsigned i=0;i<2000;++i) {
             double a=tau*i/2000;

@@ -1,6 +1,10 @@
 #pragma once
-#include "Bulk.hpp"
+#include "Engine.hpp"
+#ifndef _WIN32
+#include "../macos/Bulk.hpp"
+#endif
 #include <condition_variable>
+#include <exception>
 
 namespace orbit {
 // DirectoryReader is the single platform boundary in traversal. In tests it
@@ -8,7 +12,9 @@ namespace orbit {
 struct Scratch {
     static constexpr size_t bytes=96*1024;
     std::unique_ptr<unsigned char[]> page{new unsigned char[bytes]{}};
+#ifndef _WIN32
     std::vector<bulk::Record> entries;
+#endif
     Text path;
 };
 class ScanPool;

@@ -19,6 +19,13 @@ using Text = std::string;
 using View = std::string_view;
 using Clock = std::chrono::steady_clock;
 using Stop = std::atomic<bool>;
+// Sequential file numbers may also share a long prefix. Spread them across
+// the whole table before assigning a shard or a slot.
+inline Bytes mixed(Bytes id) {
+    id=(id^(id>>30))*0xbf58476d1ce4e5b9ull;
+    id=(id^(id>>27))*0x94d049bb133111ebull;
+    return id^(id>>31);
+}
 constexpr size_t limit = 500;
 struct Cancelled {};
 inline void check(const Stop& stop) {
@@ -28,7 +35,15 @@ inline Bytes sum(Bytes a, Bytes b) {
     if (b > UINT64_MAX - a) throw std::overflow_error("Сумма размеров превышает допустимую.");
     return a+b;
 }
+#ifdef _WIN32
+inline constexpr char separator='\\';
+#else
+inline constexpr char separator='/';
+#endif
 inline bool component(View name) {
+#ifdef _WIN32
+    if (name.find_first_of("\\:\"<>|?*")!=View::npos) return false;
+#endif
     return !name.empty() && name!="." && name!=".." &&
            name.find('/')==View::npos && name.find('\0')==View::npos;
 }

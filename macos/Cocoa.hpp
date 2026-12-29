@@ -6,7 +6,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
 #endif
-#include "Interface.hpp"
+#include "../shared/Interface.hpp"
 
 namespace orbit {
 inline NSString* string(View s) {

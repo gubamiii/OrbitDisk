@@ -1,43 +1,42 @@
-# Разработка OrbitDisk для macOS
+# OrbitDisk for macOS
 
-[Скачать и установить OrbitDisk](../README.md#установка)
+[Download and installation](../README.md#macos) · [Keyboard shortcuts](../README.md#shortcuts) · [Windows build](../windows/README.md)
 
-## Сборка на Mac
+## Build
 
-Для сборки нужны Apple Silicon, актуальные Xcode или Command Line Tools с SDK macOS 14+ и Python 3.9+. Минимальная версия системы для запуска приложения — macOS 11. Из корня репозитория выполните
+Use an Apple Silicon Mac with Xcode or Command Line Tools, the macOS 14 SDK or newer and Python 3.9 or later. The packaged app targets macOS 11 and later. From the repository root, run
 
 ```sh
 sh macos/build.sh
 ```
 
-В новой папке внутри `artifacts` появятся `OrbitDisk.app` и ZIP с локальной подписью приложения. Скрипт проверяет архитектуру arm64, подпись, разрешения в архиве и состав ресурсов. Для запуска из Xcode откройте [OrbitDisk.xcodeproj](OrbitDisk.xcodeproj), выберите OrbitDisk на своём Mac и нажмите **⌘R**. Сохраняйте папки `macos`, `Fonts` и файл `LICENSE` вместе.
+The script creates a fresh folder under `artifacts` containing an ad hoc signed `OrbitDisk.app` and a ZIP. It checks the arm64 architecture, signature, resources and archive permissions. For interactive development, open [OrbitDisk.xcodeproj](OrbitDisk.xcodeproj), select the OrbitDisk scheme and press **⌘R**. Keep the repository layout intact so Xcode can find `shared`, `Fonts` and `LICENSE`.
 
-| Что редактировать | Файлы |
+| Area | Source |
 | --- | --- |
-| Окно, меню, клавиши и интеграцию с Finder | [App.mm](App.mm) |
-| Расположение элементов и текст интерфейса | [Layout.cpp](Layout.cpp) |
-| Круговую карту, шкалу, цвета и отрисовку | [Graphics.cpp](Graphics.cpp), [Chart.hpp](Chart.hpp), [CocoaPaint.mm](CocoaPaint.mm) |
-| Навигацию и реакцию на действия | [Interface.cpp](Interface.cpp) |
-| Обход диска и чтение метаданных macOS | [Scan.cpp](Scan.cpp), [Darwin.cpp](Darwin.cpp), [Bulk.hpp](Bulk.hpp) |
-| Размеры в ГБ и МБ, сортировку и поиск | [Engine.cpp](Engine.cpp), [Search.cpp](Search.cpp) |
+| Window, menus, input and Finder | [App.mm](App.mm) |
+| Drawing and Core Animation | [CocoaPaint.mm](CocoaPaint.mm), [Graphics.cpp](../shared/Graphics.cpp), [Chart.hpp](../shared/Chart.hpp) |
+| Layout, hit targets, navigation and scan timing | [Layout.cpp](../shared/Layout.cpp), [Interface.cpp](../shared/Interface.cpp), [Interface.hpp](../shared/Interface.hpp) |
+| File metadata and directory traversal | [Darwin.cpp](Darwin.cpp), [Bulk.hpp](Bulk.hpp), [Scan.cpp](../shared/Scan.cpp) |
+| Disk usage, sorting and search | [Engine.cpp](../shared/Engine.cpp), [Search.cpp](../shared/Search.cpp) |
+| Update checks | [Updates.hpp](Updates.hpp), [Release.hpp](../shared/Release.hpp) |
 
-## Проверки
+## Test
+
+Run the engine and interface tests, then test the latest app in a logged-in macOS desktop session.
 
 ```sh
 sh macos/tests/run.sh
-```
-
-Тесты на синтетических данных проверяют разбор метаданных, параллельный обход, поиск, сортировку, отмену, навигацию, анимацию и обработку нажатий. Для проверки готовой сборки укажите папку из вывода `build.sh`. После первой сборки её можно выбрать так
-
-```sh
 build=$(ls -dt artifacts/OrbitDisk-arm64.* | head -n 1)
 sh macos/test-on-mac.sh "$build/OrbitDisk.app"
 python3 -B macos/tests/PackageTests.py "$build/OrbitDisk-macOS-Apple-Silicon.zip"
 ```
 
-Запускайте проверку приложения в открытом сеансе macOS. Она создаёт временную папку, сверяет результаты быстрого и обычного обхода, проверяет ссылки, шрифты и отрисовку, затем удаляет свои примеры. Для отдельного замера выберите собственную локальную тестовую папку и передайте её абсолютный путь в `OrbitDisk.app/Contents/MacOS/OrbitDisk --self-test`. Этот режим рисует статичные экраны с отключённой анимацией.
+Tests cover metadata parsing, parallel traversal, hard links, Unicode names, search, sorting, cancellation, navigation, animation, update handling and hit targets. The app test creates its own temporary directory, compares the bulk and reference scans, verifies the fonts and renders the interface.
 
-## Образ для распространения
+Use `OrbitDisk.app/Contents/MacOS/OrbitDisk --self-test` followed by an absolute path to benchmark a local test folder. This mode renders static screens. To test the live GitHub endpoint separately, run `"$build/OrbitDisk.app/Contents/MacOS/OrbitDisk" --check-update`. The app menu also has a check for updates command.
+
+## Package a DMG
 
 ```sh
 python3 -m venv .venv
@@ -45,33 +44,12 @@ python3 -m venv .venv
 .venv/bin/python -B packaging/dmg.py "$build/OrbitDisk.app"
 ```
 
-Скрипт [dmg.py](../packaging/dmg.py) проверит приложение, перенесёт файлы в чистый каталог, создаст [фон Finder](../packaging/Background.swift) в двух разрешениях и запишет DMG вместе с SHA-256 в каталог `release`. При повторной сборке укажите другую папку с помощью `--out`. Перед выпуском откройте образ в Finder и проверьте копию из образа с помощью `test-on-mac.sh`.
+The [packager](../packaging/dmg.py) verifies the app, copies it to a clean staging directory, renders the [Finder background](../packaging/Background.swift) at two resolutions and writes the image and SHA-256 file under `release`. Use `--out` to choose a new destination for another build. Mount the image and run `test-on-mac.sh` on its app before distribution.
 
-## Управление
+## What the map includes
 
-| Действие | Команда |
-| --- | --- |
-| Выбрать папку | ⌘O |
-| Обновить список дисков или повторить сканирование | ⌘R |
-| Открыть список дисков | ⌘D |
-| Открыть папку на карте | Щелчок по строке или сектору |
-| Открыть папку в Finder | Значок папки со стрелкой справа от строки или заголовка |
-| Выделить файл или приложение в Finder без запуска | Значок папки со стрелкой справа от строки |
-| Подняться на уровень | Центр карты или ⌫ |
-| Назад и вперёд | ⌘[ и ⌘] |
-| Содержимое и крупнейшие файлы | ⌘1 и ⌘2 |
-| Поиск в текущей ветке | ⌘F |
-| Сведения об объекте | Правый щелчок, пробел или ⌘I |
-| Выделить объект в Finder | ⌘ и щелчок |
-| Копировать путь | ⌘C |
-| Остановить сканирование, выйти из поиска или закрыть сведения | Esc |
-
-«Крупные файлы» и поиск показывают до 500 крупнейших совпадений. В карточке «Размер файлов» соответствует длине основного потока данных, а «На диске» — выделенному месту. Единицы кратны 1 024. Объекты от 1 ГБ выводятся в ГБ, меньшие — в МБ. Значение «<0,01 МБ» позволяет отличить очень маленький файл от пустого.
-
-## Что входит в карту
-
-- Приложение читает метаданные каталогов без чтения содержимого сканируемых файлов. Перед переходом в Finder OrbitDisk повторно проверяет том и идентификатор объекта. Файлы, приложения и другие пакеты выделяются в родительской папке. Удаления, перемещения и отправки путей на сервер в OrbitDisk нет.
-- На системном диске с отдельным томом данных карта строится для `/System/Volumes/Data`. Системный том не включается второй раз. На внешнем диске можно выбрать весь том или отдельную папку.
-- Сканер пропускает символические ссылки, переходы на другие тома, недоступные локально облачные объекты и некоторые специальные файлы. Жёсткие ссылки с доступными идентификаторами учитываются один раз. Ошибки чтения и пропуски видны в отчёте.
-- Размеры клонов APFS, снимки, закрытые папки и служебные данные могут приводить к расхождениям с показаниями Finder. Размер сектора не гарантирует, что при удалении освободится столько же места.
-- Обход, сортировка и поиск выполняются в фоне. При отмене или превышении расчётного лимита памяти сохраняется предыдущая карта. Карта хранится в памяти до выхода или следующего успешного сканирования.
+- On a split system volume, OrbitDisk scans `/System/Volumes/Data` once. You can also scan an external volume or one folder.
+- Directory enumeration reads metadata. It skips symbolic links, volume boundaries, unavailable cloud items and some special files. Multiple names for the same file count once toward space totals when file IDs are available. The scan report lists omissions and errors.
+- Moving from the map to Finder triggers another volume and file ID check. Files, applications and other packages are selected in the containing folder.
+- Logical size measures the main data stream. Allocated space measures the storage reported by the file system. Units use powers of 1024. Shared APFS blocks, snapshots and protected directories can make totals differ from Finder.
+- Scanning, sorting and search run in the background. Cancelling a scan or reaching its memory budget preserves the previous map. A successful scan replaces the in-memory map.

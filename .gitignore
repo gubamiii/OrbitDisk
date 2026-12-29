@@ -11,6 +11,10 @@ release/
 *.app/
 *.dSYM/
 *.o
+*.obj
+*.pdb
+*.exe
+*.exe.sha256
 *.orb
 *.log
 __pycache__/

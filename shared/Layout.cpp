@@ -5,6 +5,13 @@ namespace orbit {
 namespace {
 constexpr Color panel=0x22231f,hoverBg=0x2b2c26,quiet=0x77786e;
 constexpr double header=62,footer=43;
+#ifdef _WIN32
+constexpr double logoX=36,caption=143;
+constexpr auto viewer="в Проводнике";
+#else
+constexpr double logoX=108,caption=0;
+constexpr auto viewer="в Finder";
+#endif
 Text ordinal(size_t i) { return (i<9?"0":"")+std::to_string(i+1); }
 Rect clipRect(Rect a,Rect b) {
     double x=std::max(a.x,b.x),y=std::max(a.y,b.y);
@@ -28,6 +35,10 @@ void icon(Paint& p,Point c,View name,Color color=soft,double s=1) {
         stroke({{8,1},{8,6},{7,7},{-8,7},{-9,6},{-9,-6},{-8,-7},{-3,-7},{0,-4},{2,-4}});
         line(1,1,9,-7);
         stroke({{4,-7},{9,-7},{9,-2}});
+    } else if (name=="update") {
+        p.arc(c,8*s,.65,tau-1.3,color,1.35*s);
+        line(0,-7,0,2.6);
+        stroke({{-3.2,-.6},{0,2.6},{3.2,-.6}});
     } else if (name=="refresh") {
         p.arc(c,7*s,1.94,5.3,color,1.5*s);
         stroke({{6,-8},{6,-3},{1,-3}});
@@ -91,9 +102,9 @@ void Interface::draw(Paint& p,double w,double h) {
     p.fill({0,0,w,h},dark);
     p.line({0,header-.5},{w,header-.5},0x2c2d28);
     p.line({0,bottom+.5},{w,bottom+.5},rule);
-    // Keep the title clear of standard macOS traffic lights.
-    icon(p,{108,31},"logo",accent,.94);
-    p.label("OrbitDisk",{132,9,129,43},23.5,ink,Face::Display);
+    // Reserve room for the system window controls on their native side.
+    icon(p,{logoX,31},"logo",accent,.94);
+    p.label("OrbitDisk",{logoX+24,9,129,43},23.5,ink,Face::Display);
     auto topButton=[&](double x,double width,Op op,View name,Text title,bool showText) {
         Rect rect{x,13,width,36};
         Color c=hover.op==op?ink:soft;
@@ -103,13 +114,13 @@ void Interface::draw(Paint& p,double w,double h) {
         target(rect,{op},std::move(title));
     };
     if (map) {
-        p.line({270,19},{270,43},rule);
-        topButton(282,94,Op::Disks,"disk","Диски",true);
+        p.line({logoX+162,19},{logoX+162,43},rule);
+        topButton(logoX+174,94,Op::Disks,"disk","Диски",true);
     }
     if (!busy) {
-        topButton(w-256,153,Op::Choose,"folder","Выбрать папку",true);
-        topButton(w-98,36,Op::Refresh,"refresh","Обновить",false);
-        topButton(w-59,36,Op::Help,"help","Справка",false);
+        topButton(w-caption-256,153,Op::Choose,"folder","Выбрать папку",true);
+        topButton(w-caption-98,36,Op::Refresh,"refresh","Обновить",false);
+        topButton(w-caption-59,36,Op::Help,"help","Справка",false);
     }
     double left=32;
     center={split*.5,(header+50+bottom-59)/2};
@@ -128,29 +139,40 @@ void Interface::draw(Paint& p,double w,double h) {
         else drawHome(p,side);
     }
     double footerY=bottom+1;
-    double available=w-52;
+    const Rect updateBox{w-118,footerY+5,98,32};
+    const bool hot=hover.op==Op::CheckUpdate;
+    const Color tone=update.available || hot?accent:checking?soft:muted;
+    const Text hint=checking?"Проверяем обновления на GitHub…":
+        update.available?"Доступна версия "+update.number:"Проверить обновления на GitHub";
+    if (hot) p.fill(updateBox,hoverBg,6);
+    p.label("v"+Text(version),{updateBox.x,updateBox.y,62,32},13,hot?ink:soft,Face::Body,Align::Right);
+    icon(p,{updateBox.x+80,updateBox.y+16},update.available?"download":"update",tone,.96);
+    target(updateBox,{Op::CheckUpdate},hint);
+    double available=updateBox.x-56;
     Text status="Для анализа можно перетащить папку в окно";
     if (map && data) {
         auto n=data->skipped+data->errors;
         double bw=n?202:166;
-        Rect report{w-18-bw,footerY+5,bw,32};
+        Rect report{updateBox.x-9-bw,footerY+5,bw,32};
+        p.line({updateBox.x-3,footerY+13},{updateBox.x-3,footerY+29},rule);
         auto title=n?"Пропущено  "+number(n):"О сканировании";
         Color c=n?0xf6ad89:soft;
         if (hover.op==Op::Report) p.fill(report,hoverBg,6);
         icon(p,{report.x+17,report.y+16},"info",c,.92);
         p.label(title,{report.x+34,report.y,bw-38,32},13,c);
         target(report,{Op::Report},title);
-        available-=bw+4;
+        available=report.x-56;
         if (hover.op==Op::OpenInFinder && hover.entry)
-            status="В Finder    ·    "+visible(data->full(hover.entry));
+            status=Text("Открыть ")+viewer+"    ·    "+visible(data->full(hover.entry));
         else if (focused() && (focused()!=current || keyboard>=0))
             status=visible(data->full(focused()));
         else status="Файлов  "+number(data->root->files)+"     ·     Папок  "+number(data->root->folders)+
                     "     ·     "+duration(data->seconds);
     } else if (busy) status=scanning && scanning->progress.stopped.load()?
         "Ожидание завершения текущего чтения":"Esc    Остановить сканирование";
-    icon(p,{35,footerY+20},"shield",0xb5b3a9,.84);
-    p.label(status,{51,footerY,available-23,footer-2},12.5,soft,Face::Body,Align::Left,true);
+    if (hot || checking) status=hint;
+    icon(p,{35,footerY+20},hot || checking?"update":"shield",0xb5b3a9,.84);
+    p.label(status,{51,footerY,available,footer-2},12.5,soft,Face::Body,Align::Left,true);
     if (sheet!=Sheet::None) drawSheet(p,w,h);
     if (!notice.empty()) {
         double width=std::min(w-56.,std::max(280.,double(notice.size())*4.25+42.));
@@ -319,7 +341,7 @@ void Interface::drawMap(Paint& p,Rect area) {
     const Action openCurrent{Op::OpenInFinder,current};
     if (hover==openCurrent) p.fill(open,hoverBg,7);
     icon(p,open.center(),"finder",hover==openCurrent?accent:ink);
-    target(open,openCurrent,"Текущая папка в Finder");
+    target(open,openCurrent,Text("Текущая папка ")+viewer);
     Text summary=sizeText(current->size(disk))+"    ·    Файлов  "+number(current->files)+
                  "    ·    Папок  "+number(current->folders);
     if ((largest || searching) && shown) summary=(shown->matches>limit?
@@ -422,7 +444,7 @@ void Interface::drawMap(Paint& p,Rect area) {
         Rect jump{right+2,row.y,row.x+row.w-right-2,row.h};
         row.w=jump.x-row.x;
         target(clipRect(row,listBox),{Op::Go,e,i},label+", "+value);
-        target(clipRect(jump,listBox),finder,"В Finder — "+label);
+        target(clipRect(jump,listBox),finder,Text("Открыть ")+viewer+" — "+label);
     }
     p.restore();
     if (scrollMax>0) {
@@ -451,7 +473,16 @@ void Interface::drawSheet(Paint& p,double w,double h) {
         row("Каждое кольцо показывает следующий уровень папок.");
         row("Размер сектора соответствует доле файла или папки.");
         row("Войти в папку","Щелчок по строке или сектору");
-        row("Открыть папку в Finder","Значок папки со стрелкой справа");
+        row(Text("Открыть папку ")+viewer,"Значок папки со стрелкой справа");
+#ifdef _WIN32
+        row("На уровень выше","Центр карты или Backspace");
+        row("Назад и вперёд","Alt + ←   /   Alt + →");
+        row("Найти по имени","Ctrl + F");
+        row("Подробности","Правая кнопка или пробел");
+        row("Выделить объект в Проводнике","Ctrl и щелчок");
+        row("Скопировать путь","Ctrl + C");
+        row("Выбрать папку или обновить","Ctrl + O   /   Ctrl + R");
+#else
         row("На уровень выше","Центр карты или ⌫");
         row("Назад и вперёд","⌘ [   /   ⌘ ]");
         row("Найти по имени","⌘ F");
@@ -459,8 +490,16 @@ void Interface::drawSheet(Paint& p,double w,double h) {
         row("Выделить объект в Finder","⌘ и щелчок");
         row("Скопировать путь","⌘ C");
         row("Выбрать папку или обновить","⌘ O   /   ⌘ R");
+#endif
+        row("Проверить обновления","Номер версии внизу справа");
         row("Остановить или закрыть","Esc");
         row("Файлы остаются на месте. Карта хранится в памяти.",{},muted);
+    } else if (sheet==Sheet::Update) {
+        title="Доступно обновление";
+        row("Установлено","OrbitDisk "+Text(version));
+        row("Последняя версия","OrbitDisk "+update.number,accent);
+        row("Файл на GitHub",Text(installer));
+        row("Браузер скачает файл. Установите обновление вручную.",{},muted);
     } else if (sheet==Sheet::Fonts) {
         title="Лицензии шрифтов";
         size_t start=0;
@@ -488,10 +527,15 @@ void Interface::drawSheet(Paint& p,double w,double h) {
         row("Повторных жёстких ссылок",number(d.root->repeated));
         row("Пропущено ссылок и других объектов",number(d.skipped));
         row("Ошибок доступа или чтения",number(d.errors),d.errors?0xf6ad89:soft);
+#ifdef _WIN32
+        row("Пропускаются точки повторной обработки и сетевые диски.",{},muted);
+        row("Сжатие, системные данные и закрытые папки влияют на размеры.",{},muted);
+#else
         if (d.volume.path=="/System/Volumes/Data" && d.path==d.volume.path)
             row("Карта охватывает том данных Mac без системного тома.",{},muted);
         row("Клоны APFS могут делить блоки. Снимки, служебные данные",{},muted);
         row("и закрытые папки влияют на расхождение со свободным местом.",{},muted);
+#endif
         row("Размеры указаны в ГБ и МБ. Один ГБ равен 1 024 МБ.",{},muted);
         if (!d.problems.empty()) row("Первые ошибки",{},ink);
         for (auto& problem:d.problems)
@@ -556,10 +600,17 @@ void Interface::drawSheet(Paint& p,double w,double h) {
         right-=width+10;
     };
     if (details) {
+#ifdef _WIN32
+        button("В Проводнике",{Op::Reveal,inspected},124,true);
+#else
         button("В Finder",{Op::Reveal,inspected},99,true);
+#endif
         button("Копировать путь",{Op::Copy,inspected},143);
         if (inspected && inspected->parent && inspected->parent!=current)
             button("К папке",{Op::Parent,inspected},100);
+    } else if (sheet==Sheet::Update) {
+        button("Скачать с GitHub",{Op::Download},157,true);
+        button("Позже",{Op::Close},90);
     } else {
         button("Готово",{Op::Close},91,true);
         if (sheet==Sheet::Help) button("Лицензии шрифтов",{Op::Fonts},157);

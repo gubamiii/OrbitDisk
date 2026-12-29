@@ -17,9 +17,14 @@ for name in Play-Regular.ttf Play-Bold.ttf Tektur.ttf OFL-Play.txt OFL-Tektur.tx
     /bin/cp "../Fonts/$name" "$res/Fonts/"
 done
 /usr/bin/plutil -lint "$app/Contents/Info.plist"
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+/usr/bin/grep -Fq "version=\"$version\"" ../shared/Release.hpp || {
+    echo "Bundle and in-app versions differ." >&2
+    exit 1
+}
 /usr/bin/xcrun --sdk macosx clang++ -arch arm64 -std=c++17 -mmacosx-version-min=11.0 \
     -O3 -DNDEBUG -Wall -Wextra -fobjc-arc -fblocks -Wl,-dead_strip \
-    App.mm CocoaPaint.mm Interface.cpp Graphics.cpp Layout.cpp Engine.cpp Search.cpp Scan.cpp Darwin.cpp \
+    App.mm CocoaPaint.mm ../shared/Interface.cpp ../shared/Graphics.cpp ../shared/Layout.cpp ../shared/Engine.cpp ../shared/Search.cpp ../shared/Scan.cpp Darwin.cpp \
     -framework QuartzCore -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreFoundation \
     -o "$bin"
 [ "$(/usr/bin/lipo -archs "$bin")" = arm64 ]
